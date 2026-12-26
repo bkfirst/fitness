@@ -236,6 +236,7 @@ const KIND = {event:'Event', study:'Study', fly:'Flying lesson'};
 const UNIT = {weight:'reps', reps:'reps', secs:'sec', mins:'min'};
 const PLATES = ['red','blue','yellow','green'];
 const KEY = 'fitness-tracker';
+const VERSION = 10; // keep the same as CACHE in sw.js
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -793,7 +794,8 @@ function settings() {
   <p class="muted small">${S.backupAt ? 'Last backup: ' + dstr(S.backupAt) : 'No backup yet.'}</p>
   <button class="main-btn" data-a="backup">Back up now</button>
   <button class="text-btn" data-a="restore">Restore from a backup</button><input type="file" id="file" hidden>
-  <h2>Start over</h2><button class="text-btn danger" data-a="wipe">Delete everything</button>`;
+  <h2>Start over</h2><button class="text-btn danger" data-a="wipe">Delete everything</button>
+  <p class="muted small" style="margin-top:20px">Version ${VERSION}</p>`;
 }
 /* ---------- Wide screens: sort each page into panels. Phones are left as they are. ---------- */
 const WIDE = matchMedia('(min-width:900px) and (pointer:fine)');
@@ -993,7 +995,13 @@ render();
 backFromGoogle(); if (!syncing) sync(true);
 cloudOpen();
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+if ('serviceWorker' in navigator) {
+  // When a new version takes over, reload to show it, unless that would interrupt something.
+  const had = navigator.serviceWorker.controller; let reloaded = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (had && !reloaded && !S.active && !ui.ev && !typing()) { reloaded = true; location.reload(); } });
+  // The home screen app is often only resumed, not reopened, so look for updates then too.
+  navigator.serviceWorker.register('sw.js', {updateViaCache:'none'}).then(r => document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') r.update().catch(() => {}); })).catch(() => {});
+}
 </script>
 </body>
 </html>
