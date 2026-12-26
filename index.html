@@ -135,6 +135,8 @@ dialog .text-btn{width:100%}
 .read span{font-size:15px;font-weight:400;color:var(--muted)}
 summary{min-height:48px;padding:10px 0;cursor:pointer}
 details ul{margin:0 0 14px;padding-left:22px}
+@media(prefers-reduced-motion:no-preference){main.from-r{animation:from-r .22s ease-out}main.from-l{animation:from-l .22s ease-out}@keyframes from-r{from{transform:translateX(36px);opacity:0}}@keyframes from-l{from{transform:translateX(-36px);opacity:0}}}
+body{overflow-x:hidden}
 /* ---------- Computer screens (wide, with a mouse). Phones and tablets keep everything above. ---------- */
 @media (min-width:900px) and (pointer:fine){
   body{font-size:15px;line-height:1.5;padding-left:232px}
@@ -822,6 +824,31 @@ function render(top) {
   syncKind();
   if (top) { scrollTo(0, 0); $('#app').focus({preventScroll:true}); }
 }
+
+/* ---------- Swiping between pages, on touch screens ---------- */
+// Swipe left for the next page, right for the one before. Fitness steps through Train, Plan and Progress.
+const PAGES = [['today'], ['fitness', 'train'], ['fitness', 'plan'], ['fitness', 'progress'], ['pilot'], ['calendar'], ['settings']];
+function swipe(step) {
+  if (ui.ev) return; // a part filled event is never thrown away by a swipe
+  if (ui.goal || ui.subj || ui.edit) { if (step > 0) return; ui.goal = ui.subj = ui.edit = null; } // swipe right goes back
+  else {
+    const at = PAGES.findIndex(p => p[0] === ui.tab && (!p[1] || p[1] === ui.sub)), to = PAGES[at + step]; if (!to) return;
+    ui.tab = to[0]; if (to[1]) ui.sub = to[1];
+  }
+  render(true);
+  const app = $('#app'); app.classList.remove('from-l', 'from-r'); void app.offsetWidth; app.classList.add(step > 0 ? 'from-r' : 'from-l');
+}
+let touch = null;
+document.addEventListener('touchstart', e => {
+  const p = e.touches[0];
+  // Leave typing, charts, pop-ups and the phone's own edge swipe alone.
+  touch = e.touches.length === 1 && !WIDE.matches && p.clientX > 24 && p.clientX < innerWidth - 24 && !e.target.closest('input, select, textarea, dialog, nav, [data-chart]') ? {x:p.clientX, y:p.clientY, t:Date.now()} : null;
+}, {passive:true});
+document.addEventListener('touchcancel', () => touch = null);
+document.addEventListener('touchend', e => {
+  if (!touch) return; const p = e.changedTouches[0], dx = p.clientX - touch.x, dy = p.clientY - touch.y, quick = Date.now() - touch.t < 700; touch = null;
+  if (quick && Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 2) swipe(dx < 0 ? 1 : -1);
+}, {passive:true});
 
 /* ---------- Rest timer ---------- */
 let restEnd = 0, audio, lock;
