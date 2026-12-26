@@ -111,6 +111,72 @@ dialog .text-btn{width:100%}
 summary{min-height:48px;padding:10px 0;cursor:pointer}
 details ul{margin:0 0 14px;padding-left:22px}
 @media(prefers-reduced-motion:no-preference){.load-l{animation:l .55s cubic-bezier(.2,.8,.3,1) both}.load-r{animation:r .55s cubic-bezier(.2,.8,.3,1) both}@keyframes l{from{transform:translateX(-60px);opacity:0}}@keyframes r{from{transform:translateX(60px);opacity:0}}}
+/* ---------- Computer screens (wide, with a mouse). Phones and tablets keep everything above. ---------- */
+@media (min-width:900px) and (pointer:fine){
+  :root{--side:#14202B;--side-ink:#A9B8C4;--panel:var(--surface)}
+  body{font-size:15px;line-height:1.5;padding-left:216px}
+  main{max-width:1240px;margin:0;padding:28px 36px 80px}
+  h1{font-size:24px;margin-bottom:20px}
+  h2{font-size:16px;margin:0 0 10px}
+  h3{font-size:15px}
+  .small,.trio label,.read span{font-size:13px}
+  .tally{font-size:16px;margin:8px 0 0}
+  button{min-height:36px;padding:6px 12px;border-radius:6px}
+  .text-btn{padding-left:0;padding-right:0}
+  .main-btn{width:fit-content;min-width:160px;min-height:38px;font-size:15px;border-radius:6px;padding:6px 18px}
+  .line-btn{border-width:1.5px}
+  input,select{min-height:36px;border-width:1px;border-radius:6px;padding:4px 10px}
+  .main-btn:hover,.line-btn:hover{filter:brightness(1.12)}
+  .text-btn:hover{text-decoration:underline}
+  .pick{padding:9px 0;gap:12px}
+  .pick:hover b,.open:hover b{color:var(--act)}
+  .item{padding:8px 0}
+  .plate{width:10px;height:30px}
+  .check{padding:5px 0;gap:10px}
+  .check i{width:22px;height:22px;border-radius:5px}
+  .check i svg{width:15px;height:15px}
+  .tick{width:42px;height:36px}
+  .set{grid-template-columns:52px 140px 140px 42px}
+  .set.one{grid-template-columns:52px 140px 42px}
+  .num input{font-size:16px}
+  .seg{display:flex;width:fit-content;border-width:1px;border-radius:6px;margin-bottom:20px}
+  .seg button{font-size:14px;padding:4px 22px}
+  .bar{max-width:460px}
+  .chart{max-width:640px}
+  .note,.tip{max-width:640px;border-left-width:4px;border-radius:0 6px 6px 0}
+  .field{margin-bottom:12px}
+  dialog p{font-size:16px}
+  dialog .main-btn{width:100%}
+
+  /* Menu down the left */
+  nav{inset:0 auto 0 0;width:216px;background:var(--side);border:0;padding:20px 10px}
+  nav::before{content:"Tracker";display:block;color:#fff;font-weight:650;font-size:18px;padding:0 12px 18px}
+  nav div{display:flex;flex-direction:column;gap:2px;max-width:none}
+  nav button{display:flex;align-items:center;gap:12px;font-size:14px;color:var(--side-ink);padding:8px 12px;border-radius:6px}
+  nav button:hover{background:#ffffff12;color:#fff}
+  nav button svg{width:19px;height:19px}
+  nav button[aria-current]{color:#fff;background:#ffffff1f;box-shadow:inset 3px 0 var(--yellow)}
+  #rest{inset:auto 0 0 216px}
+  #toast{left:auto;right:24px;bottom:64px;max-width:380px;border-radius:8px}
+
+  /* Panels */
+  .col>*+*{margin-top:16px}
+  .col{min-width:0}
+  section.panel{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:16px 20px}
+  section.panel>:last-child,.col>:last-child{margin-bottom:0}
+  section.panel input,section.panel select,section.panel .tick,section.panel .check i{background:var(--bg)}
+  section.panel .list{border-top:0}
+  section.panel .list>li:last-child{border-bottom:0}
+  .cols{display:grid;gap:16px;align-items:start}
+  main[data-tab=settings] .cols{grid-template-columns:repeat(auto-fill,minmax(340px,1fr))}
+  main.form{max-width:760px}
+  /* Calendar: the date sits beside its events */
+  section.panel.agenda{display:grid;grid-template-columns:120px 1fr;gap:16px;padding-block:4px}
+  section.agenda h2.day{font-size:14px;margin:12px 0 0}
+}
+@media (min-width:1100px) and (pointer:fine){
+  .cols.two-up{grid-template-columns:minmax(0,1.6fr) minmax(320px,1fr)}
+}
 </style>
 </head>
 <body>
@@ -699,9 +765,32 @@ function settings() {
   <button class="text-btn" data-a="restore">Restore from a backup</button><input type="file" id="file" hidden>
   <h2>Start over</h2><button class="text-btn danger" data-a="wipe">Delete everything</button>`;
 }
+/* ---------- Wide screens: sort each page into panels. Phones are left as they are. ---------- */
+const WIDE = matchMedia('(min-width:900px) and (pointer:fine)');
+const SIDE = ['Workout', 'Goals', 'Back up your data', 'Exam deadline', 'Flight hours', 'Big steps', 'Plan my study', 'Body weight', 'Or pick another'];
+function widen() {
+  const app = $('#app'), settings = ui.tab === 'settings';
+  const form = !!(ui.ev || ui.goal || ui.subj || ui.edit || (ui.tab === 'fitness' && ui.sub === 'train' && S.active));
+  app.dataset.tab = ui.tab; app.className = form ? 'form' : '';
+  if (!WIDE.matches || form) return;
+  const el = (tag, cls) => Object.assign(document.createElement(tag), {className:cls});
+  const cols = el('div', 'cols'), left = el('div', 'col'), right = el('div', 'col'); let box = null;
+  for (const x of [...app.children]) {
+    if (x.matches('h1')) continue;
+    if (x.matches('h2') || (settings && !box)) {
+      box = el('section', x.matches('.day') ? 'panel agenda' : 'panel');
+      (settings ? cols : SIDE.includes(x.textContent) ? right : left).append(box);
+    }
+    (box || left).append(x);
+  }
+  if (!settings) { cols.append(left); if (right.children.length) { cols.append(right); cols.classList.add('two-up'); } }
+  app.append(cols);
+}
+WIDE.addEventListener('change', () => { if (!typing()) render(); });
 function render(top) {
   $('#app').innerHTML = {today, fitness, pilot, calendar, settings}[ui.tab]();
   $('#tabs').innerHTML = Object.keys(LABEL).map(t => `<button data-a="tab" data-t="${t}" ${t === ui.tab ? 'aria-current="page"' : ''}>${svg(ICON[t])}${t === 'fitness' && S.active ? 'Workout' : LABEL[t]}</button>`).join('');
+  widen();
   syncKind();
   if (top) { scrollTo(0, 0); $('#app').focus({preventScroll:true}); }
 }
