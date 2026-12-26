@@ -1,6 +1,6 @@
 // Keeps a copy of the app on the phone so it opens with no signal.
-const CACHE = 'fitness-v1';
-const FILES = ['./', 'index.html', 'manifest.webmanifest', 'lexend.woff2', 'icon-180.png', 'icon-512.png'];
+const CACHE = 'fitness-v4';
+const FILES = ['./', 'index.html', 'manifest.webmanifest', 'lexend.woff2', 'apple-touch-icon.png', 'icon-180.png', 'icon-512.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
 });

@@ -1,0 +1,46 @@
+# Tracker: a personal life hub
+
+One web app for planning day-to-day life. Hosted free on GitHub Pages at https://bkfirst.github.io/fitness/ and opened from the iPhone home screen. This repo is public.
+
+## How to talk to me
+- Keep explanations short. Plain words, short sentences, clear steps.
+- Give exact commands, ready to paste.
+- The app's own text follows the same rule: short, plain, sentence case.
+
+## Rules
+- Never commit passwords, tokens, the Google client secret or an Anthropic API key. The Firebase web config is fine to commit; the database rules protect the data.
+- Never commit personal data or backup files (`tracker-backup-*.json`).
+- `git pull` before starting. Show me the change and ask before `git push`, because a push goes live.
+- Real data is already saved on my devices. Never change the storage key `fitness-tracker` or its shape without keeping old data loading through `clean()`.
+- Change the `CACHE` version in `sw.js` on every release.
+
+## Files
+- `index.html`: the whole app (HTML, CSS, plain JavaScript). No build step, no libraries.
+- `sw.js`: opens the app with no signal.
+- `manifest.webmanifest`, icons, `lexend.woff2`: home screen details and the easy-read font.
+- `database-rules.json`: privacy rules to paste into Firebase.
+
+## What is built
+- **Today**: suggestions (simple rules in `suggestions()`), coming up, study, workout, goals.
+- **Fitness**: workouts, plan editor, rest timer, charts, body weight.
+- **Pilot**: EASA PPL(A), Ireland. 9 exams with syllabus topics, the 18-month exam deadline, flight hours against the minimums (45 total, 25 dual, 10 solo, 5 solo cross-country), big steps.
+- **Calendar**: events, and "Plan my study", which fits study around busy days.
+- **Google Calendar sync**: both ways, from the browser. The token lasts about an hour. Client ID is entered in Settings.
+- **Live sync**: Firebase Realtime Database over REST, with EventSource for live updates and email/password sign-in. Data is split into small pieces by `flat()`, rebuilt by `join()`, merged in `reconcile()`. Newest change wins.
+- **Backup and restore**: a JSON file, from Settings.
+
+## How the code works
+- All data is in `S`. Change it, call `save()`, then `render()`. If calendar events changed, call `changed()` instead of `save()`.
+- Anything new in `S` must go in four places: `fresh()`/`life()`, `clean()`, `flat()` with `join()`, and the `PIECES` list. Miss one and it will not sync or restore.
+- Escape anything typed by the user with `esc()` before putting it in HTML.
+- Weights are stored in kg, whatever is shown.
+
+## Not done yet
+1. Firebase setup: create the project, database, rules and user. Then put `apiKey` and `databaseURL` in the `CLOUD` constant in `index.html`.
+2. Google Calendar setup: a Client ID from Google Cloud, with redirect URI `https://bkfirst.github.io/fitness/`.
+3. Try both syncs with real accounts, and on a real iPhone. So far they are only tested against pretend servers.
+4. Money section. Ask me what I want to track first.
+5. AI helper, last. It needs an Anthropic API key, which must stay on a small server (for example a Cloudflare Worker), never in this repo. It should suggest what to study and plan around my events.
+
+## Testing
+Run `python3 -m http.server` in this folder and open http://localhost:8000. Check at iPhone width (375px), in light and dark mode, with old saved data, and offline.
