@@ -137,6 +137,8 @@ summary{min-height:48px;padding:10px 0;cursor:pointer}
 details ul{margin:0 0 14px;padding-left:22px}
 @media(prefers-reduced-motion:no-preference){main.from-r{animation:from-r .22s ease-out}main.from-l{animation:from-l .22s ease-out}@keyframes from-r{from{transform:translateX(36px);opacity:0}}@keyframes from-l{from{transform:translateX(-36px);opacity:0}}}
 body{overflow-x:hidden}
+body.locked nav,body.locked #rest{display:none}
+.card h2{margin-top:0}
 /* ---------- Computer screens (wide, with a mouse). Phones and tablets keep everything above. ---------- */
 @media (min-width:900px) and (pointer:fine){
   body{font-size:15px;line-height:1.5;padding-left:232px}
@@ -200,6 +202,7 @@ body{overflow-x:hidden}
 @media (min-width:1100px) and (pointer:fine){
   .cols.two-up{grid-template-columns:minmax(0,1.6fr) minmax(320px,1fr)}
 }
+@media (min-width:900px) and (pointer:fine){body.locked{padding-left:0}body.locked main{max-width:520px;margin:0 auto}}
 </style>
 </head>
 <body>
@@ -236,7 +239,7 @@ const KIND = {event:'Event', study:'Study', fly:'Flying lesson'};
 const UNIT = {weight:'reps', reps:'reps', secs:'sec', mins:'min'};
 const PLATES = ['red','blue','yellow','green'];
 const KEY = 'fitness-tracker';
-const VERSION = 11; // keep the same as CACHE in sw.js
+const VERSION = 12; // keep the same as CACHE in sw.js
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -781,6 +784,15 @@ function setLook(v) {
   document.documentElement.dataset.theme = v; $('meta[name=theme-color]').content = v === 'light' ? '#F8F4F2' : '#131010';
   try { localStorage.setItem(KEY + '-look', v); } catch (e) {}
 }
+const googleBox = () => `<h2>Google Calendar</h2>${S.google.id ? `<p>${S.google.at ? `Connected${S.google.who ? ' to ' + esc(S.google.who) : ''}.` : 'Ready. Tap the button to sign in.'}</p><button class="main-btn" data-a="sync">${S.google.at ? 'Sync now' : 'Sign in with Google'}</button><button class="text-btn danger" data-a="unlink">Disconnect</button>` : `<p>Your events go both ways, between here and Google.</p>
+  <form id="g-form"><label class="field">Client ID<input name="cid" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Ends in googleusercontent.com"></label><button class="line-btn">Save</button></form>
+  <p class="muted small" style="margin-top:14px">Google asks for this address when you make the ID:</p><p class="small" style="overflow-wrap:anywhere;user-select:all;-webkit-user-select:all">${esc(home())}</p>`}`;
+// Nothing else is shown until live sync or Google Calendar has been signed in to on this device.
+const locked = () => !(C.uid && C.rt) && !S.google.at;
+const gate = () => `<header class="top"><h1>Tracker</h1><p>Connect your account to start.</p></header>
+  <section class="card">${cloudBox()}</section>
+  <section class="card">${googleBox()}</section>
+  <p class="muted small">Version ${VERSION}</p>`;
 function settings() {
   const opt = (v, c, t) => `<option value="${v}" ${v == c ? 'selected' : ''}>${t}</option>`;
   return `<h1>Settings</h1>
@@ -788,9 +800,7 @@ function settings() {
   <label class="field">Workouts per week<select data-p="goal">${[1,2,3,4,5,6,7].map(n => opt(n, S.goal, n)).join('')}</select></label>
   <label class="field">Weight in<select data-p="units">${opt('kg', S.units, 'Kilos (kg)')}${opt('lb', S.units, 'Pounds (lb)')}</select></label>
   <label class="field">Rest timer<select data-p="rest">${[[0,'Off'],[30,'30 seconds'],[60,'1 minute'],[90,'1 minute 30'],[120,'2 minutes'],[180,'3 minutes']].map(([v, t]) => opt(v, S.rest, t)).join('')}</select></label>
-  <h2>Google Calendar</h2>${S.google.id ? `<p>${S.google.at ? `Connected${S.google.who ? ' to ' + esc(S.google.who) : ''}.` : 'Ready. Tap the button to sign in.'}</p><button class="main-btn" data-a="sync">${S.google.at ? 'Sync now' : 'Sign in with Google'}</button><button class="text-btn danger" data-a="unlink">Disconnect</button>` : `<p>Your events go both ways, between here and Google.</p>
-  <form id="g-form"><label class="field">Client ID<input name="cid" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Ends in googleusercontent.com"></label><button class="line-btn">Save</button></form>
-  <p class="muted small" style="margin-top:14px">Google asks for this address when you make the ID:</p><p class="small" style="overflow-wrap:anywhere;user-select:all;-webkit-user-select:all">${esc(home())}</p>`}
+  ${googleBox()}
   ${cloudBox()}
   <h2>Back up</h2><p>${C.uid ? 'Your info is on this device and in your live sync. A backup is a spare copy.' : 'Your data is kept on this device only. Save a copy to Files now and then.'}</p>
   <p class="muted small">${S.backupAt ? 'Last backup: ' + dstr(S.backupAt) : 'No backup yet.'}</p>
@@ -822,6 +832,8 @@ function widen() {
 }
 WIDE.addEventListener('change', () => { if (!typing()) render(); });
 function render(top) {
+  const shut = locked(); document.body.classList.toggle('locked', shut);
+  if (shut) { $('#app').innerHTML = gate(); $('#app').className = ''; $('#tabs').innerHTML = ''; if (top) scrollTo(0, 0); return; }
   $('#app').innerHTML = {today, fitness, pilot, calendar, settings}[ui.tab]();
   $('#tabs').innerHTML = Object.keys(LABEL).map(t => `<button data-a="tab" data-t="${t}" ${t === ui.tab ? 'aria-current="page"' : ''}>${svg(ICON[t])}${t === 'fitness' && S.active ? 'Workout' : LABEL[t]}</button>`).join('');
   widen();
@@ -833,7 +845,7 @@ function render(top) {
 // Swipe left for the next page, right for the one before. Fitness steps through Train, Plan and Progress.
 const PAGES = [['today'], ['fitness', 'train'], ['fitness', 'plan'], ['fitness', 'progress'], ['pilot'], ['calendar'], ['settings']];
 function swipe(step) {
-  if (ui.ev) return; // a part filled event is never thrown away by a swipe
+  if (ui.ev || locked()) return; // a part filled event is never thrown away by a swipe
   if (ui.goal || ui.subj || ui.edit) { if (step > 0) return; ui.goal = ui.subj = ui.edit = null; } // swipe right goes back
   else {
     const at = PAGES.findIndex(p => p[0] === ui.tab && (!p[1] || p[1] === ui.sub)), to = PAGES[at + step]; if (!to) return;
