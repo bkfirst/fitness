@@ -9,10 +9,10 @@ One web app for planning day-to-day life. Hosted free on GitHub Pages at https:/
 
 ## Rules
 - Never commit passwords, tokens, the Google client secret or an Anthropic API key. The Firebase web config is fine to commit; the database rules protect the data.
-- Never commit personal data or backup files (`tracker-backup-*.json`).
+- Never commit personal data or backup files (`tracker-backup-*.json`). That includes starting values in the code: a new copy of the app must start empty.
 - `git pull` before starting. Show me the change and ask before `git push`, because a push goes live.
 - Real data is already saved on my devices. Never change the storage key `fitness-tracker` or its shape without keeping old data loading through `clean()`.
-- Change the `CACHE` version in `sw.js` on every release.
+- Change the `CACHE` version in `sw.js` and `VERSION` in `index.html` on every release.
 
 ## Files
 - `index.html`: the whole app (HTML, CSS, plain JavaScript). No build step, no libraries.
@@ -23,7 +23,7 @@ One web app for planning day-to-day life. Hosted free on GitHub Pages at https:/
 ## What is built
 - **Today**: suggestions (simple rules in `suggestions()`), coming up, study, workout, goals.
 - **Fitness**: workouts, plan editor, rest timer, charts, body weight.
-- **Pilot**: EASA PPL(A), Ireland. 9 exams with syllabus topics, the 18-month exam deadline, flight hours against the minimums (45 total, 25 dual, 10 solo, 5 solo cross-country), big steps.
+- **Pilot**: EASA PPL(A). 9 exams with syllabus topics, the 18-month exam deadline, flight hours against the minimums (45 total, 25 dual, 10 solo, 5 solo cross-country), big steps.
 - **Calendar**: events, and "Plan my study", which fits study around busy days.
 - **Google Calendar sync**: both ways, from the browser. The token lasts about an hour. Client ID is entered in Settings.
 - **Live sync**: Firebase Realtime Database over REST, with EventSource for live updates and email/password sign-in. Data is split into small pieces by `flat()`, rebuilt by `join()`, merged in `reconcile()`. Newest change wins.

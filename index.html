@@ -210,7 +210,7 @@ body{overflow-x:hidden}
 <dialog id="dlg"><p id="dlg-p"></p><button class="main-btn" id="dlg-ok"></button><button class="text-btn" id="dlg-no">Go back</button></dialog>
 <script>
 'use strict';
-/* ---------- The starter plan. You can change it inside the app. ---------- */
+/* ---------- The old starter plan. New copies start empty; this only spots an untouched old one when syncing. ---------- */
 const STARTER = [
   ['Full body A', [['Goblet squat','weight',3,10],['Press-up','reps',3,8],['Dumbbell row','weight',3,10],['Plank','secs',3,30]]],
   ['Full body B', [['Romanian deadlift','weight',3,10],['Shoulder press','weight',3,10],['Lunge','reps',3,10],['Side plank','secs',3,20]]],
@@ -236,7 +236,7 @@ const KIND = {event:'Event', study:'Study', fly:'Flying lesson'};
 const UNIT = {weight:'reps', reps:'reps', secs:'sec', mins:'min'};
 const PLATES = ['red','blue','yellow','green'];
 const KEY = 'fitness-tracker';
-const VERSION = 10; // keep the same as CACHE in sw.js
+const VERSION = 11; // keep the same as CACHE in sw.js
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -244,14 +244,16 @@ const num = v => { const n = parseFloat(String(v).replace(',', '.')); return isF
 const int = (v, lo, hi, d) => { const n = Math.round(num(v) ?? NaN); return isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
 
 /* ---------- Saved data. Weights are always stored in kg. ---------- */
-const fresh = () => ({units:'kg', goal:3, rest:90, plan:STARTER.map(([name, ex]) => ({id:uid(), name, ex:ex.map(([name, type, sets, target]) => ({id:uid(), name, type, sets, target}))})), log:[], body:[], active:null, backupAt:0, ...life({})});
+const starterPlan = () => STARTER.map(([name, ex]) => ({id:uid(), name, ex:ex.map(([name, type, sets, target]) => ({id:uid(), name, type, sets, target}))}));
+// A new copy holds nothing personal: this code is public.
+const fresh = () => ({units:'kg', goal:3, rest:90, plan:[], log:[], body:[], active:null, backupAt:0, ...life({})});
 const cleanEx = x => ({id:String(x.id || uid()), name:String(x.name ?? 'Exercise').slice(0, 80), type:TYPES[x.type] ? x.type : 'reps', sets:int(x.sets, 1, 20, 3), target:int(x.target, 1, 999, 10)});
 const isDay = v => /^\d{4}-\d\d-\d\d$/.test(v) && !isNaN(new Date(v + 'T12:00')) ? v : '';
 const isTime = v => /^([01]\d|2[0-3]):[0-5]\d$/.test(v) ? v : '';
 // Calendar and pilot data. Missing parts get filled in, so data from the first version still loads.
 function life(d) {
-  const P = d.pilot || {}, start = {law:'pass', nav:'pass', hum:'pass', com:'pass', met:'study', ops:'study'}, subj = {};
-  for (const k in SUBJ) { const x = (P.subj || {})[k] || {status:start[k]}; subj[k] = {status:STAT[x.status] ? x.status : 'todo', exam:isDay(x.exam), passed:isDay(x.passed), score:x.score == null ? null : int(x.score, 0, 100, null), topics:(x.topics || []).filter(t => SUBJ[k][1].includes(t))}; }
+  const P = d.pilot || {}, subj = {};
+  for (const k in SUBJ) { const x = (P.subj || {})[k] || {status:'todo'}; subj[k] = {status:STAT[x.status] ? x.status : 'todo', exam:isDay(x.exam), passed:isDay(x.passed), score:x.score == null ? null : int(x.score, 0, 100, null), topics:(x.topics || []).filter(t => SUBJ[k][1].includes(t))}; }
   return {
     pilot:{first:isDay(P.first), subj, miles:Object.keys(MILES).filter(m => (P.miles || []).includes(m)),
       flights:(P.flights || []).filter(f => isDay(f.d) && num(f.m)).map(f => ({id:String(f.id || uid()), d:f.d, kind:FLY[f.kind] ? f.kind : 'dual', m:int(f.m, 1, 60000, 60), note:String(f.note || '').slice(0, 80)})).sort((a, b) => a.d < b.d ? -1 : 1)},
@@ -526,7 +528,7 @@ function reconcile() {
   if (!C.linked) { // First time on this device: keep what the database has, then add anything only this device has.
     if (Object.keys(R).length) {
       try { localStorage.setItem(KEY + '-before-sync', JSON.stringify(S)); } catch (e) {}
-      const shape = p => JSON.stringify(p.map(w => [w.name, w.ex.map(x => [x.name, x.type, x.sets, x.target])])), starter = shape(S.plan) === shape(fresh().plan);
+      const shape = p => JSON.stringify(p.map(w => [w.name, w.ex.map(x => [x.name, x.type, x.sets, x.target])])), starter = shape(S.plan) === shape(starterPlan());
       for (const k in next) if (R[k] || k === 'order:plan' || k === 'active:now' || (starter && k.startsWith('plan:'))) delete next[k];
       C.base = {}; for (const k in R) if (PIECES.test(k)) { next[k] = R[k][0]; C.base[k] = R[k]; }
       touched = true;
