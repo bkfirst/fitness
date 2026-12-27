@@ -368,7 +368,7 @@ const KIND = {event:'Event', study:'Study', fly:'Flying lesson'};
 const UNIT = {weight:'reps', reps:'reps', secs:'sec', mins:'min'};
 const PLATES = ['red','blue','yellow','green'];
 const KEY = 'fitness-tracker';
-const VERSION = 22; // keep the same as CACHE in sw.js
+const VERSION = 23; // keep the same as CACHE in sw.js
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -778,11 +778,12 @@ C.key = C.key || CLOUD.key; C.db = C.db || CLOUD.db;
 if (CLOUD.key) { C.key = CLOUD.key; C.db = CLOUD.db; }
 let R = null, es = null, esAt = 0, idTok = '', idExp = 0, pushT, pushing = false, recT, openT, cloudBad = '', lastKey = 0;
 function cloudSave() { try { localStorage.setItem(CK, JSON.stringify(C)); } catch (e) {} }
-const PIECES = /^(set|order|plan|log|body|active|ev|goal|subj|mile|fly|gone|sess|day):/;
+const PIECES = /^(set|order|plan|log|body|active|ev|goal|subj|mile|fly|gone|sess|day|off):/;
 // Split all the info into small pieces, so two devices can change different things at once.
 function flat(from) {
   const d = clean(JSON.parse(JSON.stringify(from))), o = {}, put = (k, v) => { o[k] = JSON.stringify(v); };
-  put('set:units', d.units); put('set:goal', d.goal); put('set:rest', d.rest); put('set:study', d.study); put('set:first', d.pilot.first); put('set:google', {id:d.google.id, who:d.google.who}); if (d.school.id) put('set:school', d.school);
+  put('set:units', d.units); put('set:goal', d.goal); put('set:rest', d.rest); put('set:study', {...d.study, off:undefined}); (d.study.off || []).forEach(i => put('off:' + i, 1));   // one piece per day off, so older copies leave them alone
+   put('set:first', d.pilot.first); put('set:google', {id:d.google.id, who:d.google.who}); if (d.school.id) put('set:school', d.school);
   put('order:plan', d.plan.map(w => w.id)); d.plan.forEach(w => put('plan:' + w.id, w)); d.log.forEach(l => put('log:' + l.id, l)); d.body.forEach(b => put('body:' + b.d, b));
   if (d.active) put('active:now', d.active);
   d.events.forEach(e => put('ev:' + e.id, e)); d.goals.forEach(g => put('goal:' + g.id, g)); d.pilot.flights.forEach(f => put('fly:' + f.id, f)); d.pilot.miles.forEach(m => put('mile:' + m, 1));
@@ -793,7 +794,7 @@ function join(o) {
   const all = p => Object.keys(o).filter(k => k.startsWith(p + ':')).sort().map(k => JSON.parse(o[k])), ids = p => Object.keys(o).filter(k => k.startsWith(p + ':')).sort().map(k => k.slice(p.length + 1)), one = k => o[k] === undefined ? undefined : JSON.parse(o[k]);
   const order = one('order:plan') || [], at = w => order.includes(w.id) ? order.indexOf(w.id) : 999, subj = {}; ids('subj').forEach(k => subj[k] = one('subj:' + k));
   const seen = new Set(), events = all('ev').filter(e => !e.gid || (!seen.has(e.gid) && seen.add(e.gid)));
-  return clean({units:one('set:units'), goal:one('set:goal'), rest:one('set:rest'), study:one('set:study'), plan:all('plan').sort((a, b) => at(a) - at(b)), log:all('log'), body:all('body'), active:one('active:now') || null, events, goals:all('goal'), sessions:all('sess'), days:all('day'),
+  return clean({units:one('set:units'), goal:one('set:goal'), rest:one('set:rest'), study:{...one('set:study'), off:ids('off').map(Number)}, plan:all('plan').sort((a, b) => at(a) - at(b)), log:all('log'), body:all('body'), active:one('active:now') || null, events, goals:all('goal'), sessions:all('sess'), days:all('day'),
     pilot:{first:one('set:first'), subj, miles:ids('mile'), flights:all('fly')}, google:{...(one('set:google') || {}), at:S.google.at, gone:ids('gone')}, school:one('set:school'), backupAt:S.backupAt});
 }
 const enc = k => k.replace(/[%.#$\/\[\]]/g, c => '%' + c.charCodeAt(0).toString(16).padStart(2, '0')), dec = k => { try { return decodeURIComponent(k); } catch (e) { return ''; } };
