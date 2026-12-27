@@ -22,7 +22,7 @@ One web app for planning day-to-day life. Hosted free on GitHub Pages at https:/
 
 ## What is built
 - **Today**: suggestions (simple rules in `suggestions()`), coming up, study, workout, goals.
-- **Fitness**: workouts, plan editor, rest timer, charts, body weight.
+- **Fitness**: modelled on Hevy. Routines (`S.plan`), empty workouts, set types, previous sets, rest timer, history, exercise charts and records, body weight. Old Hevy history was imported once with a script kept outside the repo.
 - **Pilot**: EASA PPL(A). 9 exams with syllabus topics, the 18-month exam deadline, flight hours against the minimums (45 total, 25 dual, 10 solo, 5 solo cross-country), big steps.
 - **Calendar**: events, and "Plan my study", which fits study around busy days.
 - **Google Calendar sync**: both ways, from the browser. The token lasts about an hour. Client ID is entered in Settings.
