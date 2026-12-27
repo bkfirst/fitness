@@ -1,6 +1,6 @@
 // Keeps a copy of the app on the phone so it opens with no signal.
 // Keep the number the same as VERSION in index.html.
-const CACHE = 'fitness-v12';
+const CACHE = 'fitness-v13';
 const FILES = ['./', 'index.html', 'manifest.webmanifest', 'lexend.woff2', 'apple-touch-icon.png', 'icon-v2-180.png', 'icon-v2-512.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting()));

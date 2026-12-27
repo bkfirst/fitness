@@ -36,11 +36,9 @@ One web app for planning day-to-day life. Hosted free on GitHub Pages at https:/
 - Weights are stored in kg, whatever is shown.
 
 ## Not done yet
-1. Firebase setup: create the project, database, rules and user. Then put `apiKey` and `databaseURL` in the `CLOUD` constant in `index.html`.
-2. Google Calendar setup: a Client ID from Google Cloud, with redirect URI `https://bkfirst.github.io/fitness/`.
-3. Try both syncs with real accounts, and on a real iPhone. So far they are only tested against pretend servers.
-4. Money section. Ask me what I want to track first.
-5. AI helper, last. It needs an Anthropic API key, which must stay on a small server (for example a Cloudflare Worker), never in this repo. It should suggest what to study and plan around my events.
+1. Forgot-password link on the sign-in screen (for now, reset it in the Firebase console).
+2. Money section. Ask me what I want to track first.
+3. AI helper, last. It needs an Anthropic API key, which must stay on a small server (for example a Cloudflare Worker), never in this repo. It should suggest what to study and plan around my events.
 
 ## Testing
 Run `python3 -m http.server` in this folder and open http://localhost:8000. Check at iPhone width (375px), in light and dark mode, with old saved data, and offline.

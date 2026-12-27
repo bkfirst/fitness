@@ -239,7 +239,7 @@ const KIND = {event:'Event', study:'Study', fly:'Flying lesson'};
 const UNIT = {weight:'reps', reps:'reps', secs:'sec', mins:'min'};
 const PLATES = ['red','blue','yellow','green'];
 const KEY = 'fitness-tracker';
-const VERSION = 12; // keep the same as CACHE in sw.js
+const VERSION = 13; // keep the same as CACHE in sw.js
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -495,11 +495,14 @@ async function sync(quiet) {
 function typing() { const f = document.activeElement; return (ui.tab === 'calendar' && ui.ev) || (f && /INPUT|SELECT/.test(f.tagName)) || [...document.querySelectorAll('form input')].some(i => i.value !== i.defaultValue); }
 
 /* ---------- Live sync. Every device keeps a full copy; small pieces go through your own Firebase database. ---------- */
-const CLOUD = {key:'', db:''}; // Optional: fill in to skip pasting the config on each device. These two are not secret; the database rules protect your info.
+// Built in, so a new device only needs your email and password. These two are not secret: the database rules
+// protect your info, and new sign-ups are turned off in Firebase.
+const CLOUD = {key:'AIzaSyCSQ2C1nW507YCNfRGSMuUc2bGwA9or_C8', db:'https://trackerplan-f6c67-default-rtdb.europe-west1.firebasedatabase.app'};
 const CK = KEY + '-cloud';
 // C.base is what this device and the database last agreed on: {piece: [text, time]}
 let C = {key:'', db:'', uid:'', mail:'', rt:'', base:{}};
 try { C = {...C, ...JSON.parse(localStorage.getItem(CK) || '{}')}; } catch (e) {}
+C.key = C.key || CLOUD.key; C.db = C.db || CLOUD.db;
 if (CLOUD.key) { C.key = CLOUD.key; C.db = CLOUD.db; }
 let R = null, es = null, esAt = 0, idTok = '', idExp = 0, pushT, pushing = false, recT, openT, cloudBad = '', lastKey = 0;
 function cloudSave() { try { localStorage.setItem(CK, JSON.stringify(C)); } catch (e) {} }
@@ -614,7 +617,7 @@ function cloudNote() { const n = $('#cloud-t'); if (n) n.textContent = cloudText
 function cloudBox() {
   if (C.uid && C.rt) return `<h2>Live sync</h2><p>On. Signed in as ${esc(C.mail)}.</p><p class="muted small" id="cloud-t" role="status">${cloudText()}</p><button class="text-btn danger" data-a="cloud-out">Stop on this device</button>`;
   if (!C.key) return `<h2>Live sync</h2><p>Keeps your phone and laptop the same.</p><form id="cfg-form"><label class="field">Firebase config<input name="cfg" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Paste the whole block"></label><button class="line-btn">Save</button></form>`;
-  return `<h2>Live sync</h2><p>${cloudBad || 'Sign in on your main device first, then your other ones.'}</p><form id="cloud-form"><label class="field">Email<input name="mail" type="email" autocomplete="username" value="${esc(C.mail)}"></label><label class="field">Password<input name="pass" type="password" autocomplete="current-password"></label><button class="main-btn">Sign in</button></form>`;
+  return `<h2>Live sync</h2><p>${cloudBad || 'Your info follows you to any device you sign in on.'}</p><form id="cloud-form"><label class="field">Email<input name="mail" type="email" autocomplete="username" value="${esc(C.mail)}"></label><label class="field">Password<input name="pass" type="password" autocomplete="current-password"></label><button class="main-btn">Sign in</button></form>`;
 }
 
 /* ---------- Goals and suggestions ---------- */
@@ -787,11 +790,10 @@ function setLook(v) {
 const googleBox = () => `<h2>Google Calendar</h2>${S.google.id ? `<p>${S.google.at ? `Connected${S.google.who ? ' to ' + esc(S.google.who) : ''}.` : 'Ready. Tap the button to sign in.'}</p><button class="main-btn" data-a="sync">${S.google.at ? 'Sync now' : 'Sign in with Google'}</button><button class="text-btn danger" data-a="unlink">Disconnect</button>` : `<p>Your events go both ways, between here and Google.</p>
   <form id="g-form"><label class="field">Client ID<input name="cid" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Ends in googleusercontent.com"></label><button class="line-btn">Save</button></form>
   <p class="muted small" style="margin-top:14px">Google asks for this address when you make the ID:</p><p class="small" style="overflow-wrap:anywhere;user-select:all;-webkit-user-select:all">${esc(home())}</p>`}`;
-// Nothing else is shown until live sync or Google Calendar has been signed in to on this device.
+// Nothing else is shown until you sign in. A device already signed in to Google Calendar stays open.
 const locked = () => !(C.uid && C.rt) && !S.google.at;
-const gate = () => `<header class="top"><h1>Tracker</h1><p>Connect your account to start.</p></header>
+const gate = () => `<header class="top"><h1>Tracker</h1><p>Sign in to start.</p></header>
   <section class="card">${cloudBox()}</section>
-  <section class="card">${googleBox()}</section>
   <p class="muted small">Version ${VERSION}</p>`;
 function settings() {
   const opt = (v, c, t) => `<option value="${v}" ${v == c ? 'selected' : ''}>${t}</option>`;
