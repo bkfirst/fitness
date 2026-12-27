@@ -184,7 +184,7 @@ dialog .text-btn{width:100%}
 .read span{font-size:15px;font-weight:400;color:var(--muted)}
 summary{min-height:48px;padding:10px 0;cursor:pointer}
 details ul{margin:0 0 14px;padding-left:22px}
-@media(prefers-reduced-motion:no-preference){main.from-r{animation:from-r .22s ease-out}main.from-l{animation:from-l .22s ease-out}@keyframes from-r{from{transform:translateX(36px);opacity:0}}@keyframes from-l{from{transform:translateX(-36px);opacity:0}}}
+@media(prefers-reduced-motion:no-preference){main.from-r,.month.from-r{animation:from-r .22s ease-out}main.from-l,.month.from-l{animation:from-l .22s ease-out}@keyframes from-r{from{transform:translateX(36px);opacity:0}}@keyframes from-l{from{transform:translateX(-36px);opacity:0}}}
 body{overflow-x:hidden}
 body.locked nav,body.locked #rest{display:none}
 .card h2{margin-top:0}
@@ -295,7 +295,7 @@ const KIND = {event:'Event', study:'Study', fly:'Flying lesson'};
 const UNIT = {weight:'reps', reps:'reps', secs:'sec', mins:'min'};
 const PLATES = ['red','blue','yellow','green'];
 const KEY = 'fitness-tracker';
-const VERSION = 17; // keep the same as CACHE in sw.js
+const VERSION = 18; // keep the same as CACHE in sw.js
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -1120,28 +1120,40 @@ function render(top) {
 }
 
 /* ---------- Swiping between pages, on touch screens ---------- */
-// Swipe left for the next page, right for the one before. Fitness steps through its four parts.
-const PAGES = [['today'], ['fitness', 'train'], ['fitness', 'history'], ['fitness', 'exercises'], ['fitness', 'progress'], ['pilot'], ['calendar'], ['settings']];
+// Swipe left for the next page, right for the one before. Fitness steps through its four parts, Calendar through month and list.
+// Over the month grid it changes month instead. From the left edge it goes back.
+const PAGES = [['today'], ['fitness', 'train'], ['fitness', 'history'], ['fitness', 'exercises'], ['fitness', 'progress'], ['pilot'], ['calendar', 'month'], ['calendar', 'list'], ['settings']];
+const slide = (el, step) => { if (!el) return; el.classList.remove('from-l', 'from-r'); void el.offsetWidth; el.classList.add(step > 0 ? 'from-r' : 'from-l'); };
+// The Back or Cancel button on screen, if there is one. A part filled event is not thrown away.
+const backButton = () => $('#ev-form')?.dataset.typed ? null : [...$('#app').querySelectorAll('button')].find(b => /^(Back( to (calendar|pilot))?|Cancel)$/.test(b.textContent.trim()));
 function swipe(step) {
   if (ui.ev || ui.focus || locked()) return; // a part filled event is never thrown away by a swipe
   if (ui.goal || ui.subj || ui.edit || ui.view || ui.pick || ui.ex) { if (step > 0) return; if (ui.pick) ui.pick = null; else if (ui.view) ui.view = null; else if (ui.ex) ui.ex = null; else ui.goal = ui.subj = ui.edit = null; } // swipe right goes back
   else {
-    const at = PAGES.findIndex(p => p[0] === ui.tab && (!p[1] || p[1] === ui.sub)), to = PAGES[at + step]; if (!to) return;
-    ui.tab = to[0]; if (to[1]) ui.sub = to[1];
+    const part = ui.tab === 'calendar' ? calView() : ui.sub;
+    const at = PAGES.findIndex(p => p[0] === ui.tab && (!p[1] || p[1] === part)), to = PAGES[at + step]; if (!to) return;
+    ui.tab = to[0]; if (to[0] === 'calendar') localStorage.setItem(CALV, to[1]); else if (to[1]) ui.sub = to[1];
   }
   render(true);
-  const app = $('#app'); app.classList.remove('from-l', 'from-r'); void app.offsetWidth; app.classList.add(step > 0 ? 'from-r' : 'from-l');
+  slide($('#app'), step);
 }
 let touch = null;
 document.addEventListener('touchstart', e => {
-  const p = e.touches[0];
-  // Leave typing, charts, pop-ups and the phone's own edge swipe alone.
-  touch = e.touches.length === 1 && !WIDE.matches && p.clientX > 24 && p.clientX < innerWidth - 24 && !e.target.closest('input, select, textarea, dialog, nav, [data-chart]') ? {x:p.clientX, y:p.clientY, t:Date.now()} : null;
+  const p = e.touches[0]; touch = null;
+  // Leave typing, charts and pop-ups alone.
+  if (e.touches.length !== 1 || WIDE.matches || locked() || e.target.closest('input, select, textarea, dialog, nav, [data-chart]')) return;
+  const back = p.clientX <= 28 && !!backButton(), month = !back && !!e.target.closest('.month, .month-bar');
+  if (!back && !month && (p.clientX <= 24 || p.clientX >= innerWidth - 24)) return;
+  touch = {x:p.clientX, y:p.clientY, t:Date.now(), back, month};
 }, {passive:true});
 document.addEventListener('touchcancel', () => touch = null);
 document.addEventListener('touchend', e => {
-  if (!touch) return; const p = e.changedTouches[0], dx = p.clientX - touch.x, dy = p.clientY - touch.y, quick = Date.now() - touch.t < 700; touch = null;
-  if (quick && Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 2) swipe(dx < 0 ? 1 : -1);
+  if (!touch) return; const p = e.changedTouches[0], {back, month} = touch, dx = p.clientX - touch.x, dy = p.clientY - touch.y, quick = Date.now() - touch.t < 700; touch = null;
+  if (!quick || Math.abs(dx) <= 70 || Math.abs(dx) <= Math.abs(dy) * 2) return;
+  const step = dx < 0 ? 1 : -1;
+  if (back) { const b = step < 0 && backButton(); if (b) { b.click(); slide($('#app'), -1); } }
+  else if (month) { ACT['cal-month']({t:String(step)}); slide($('.month'), step); }
+  else swipe(step);
 }, {passive:true});
 
 /* ---------- Rest timer ---------- */
@@ -1295,6 +1307,7 @@ document.addEventListener('change', e => {
   if (p === 'units') { S.units = t.value; save(); }
 });
 document.addEventListener('input', e => { if (e.target.id === 'go-over' && F) { F.note = e.target.value; keepFocus(); } });
+document.addEventListener('input', e => { const f = e.target.closest('#ev-form'); if (f) f.dataset.typed = '1'; });
 document.addEventListener('submit', e => { e.preventDefault(); const f = e.target;
   if (f.id === 'ev-form') {
     const g = n => f.elements[n].value.trim(), kind = g('kind'), study = kind === 'study', d = isDay(g('d')); if (!d) return toast('Pick a day.');
