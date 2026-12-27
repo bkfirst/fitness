@@ -273,6 +273,12 @@ dialog .main-btn{margin-bottom:8px}
 dialog .text-btn{width:100%}
 .edit{background:var(--surface);border-radius:22px;box-shadow:var(--shadow);padding:16px;margin-bottom:12px}
 .trio{display:grid;grid-template-columns:1.5fr 1fr 1fr;gap:10px;margin-top:10px}
+.open-r{display:-webkit-box;width:100%;min-height:0;padding:0;background:none;box-shadow:none;text-align:left;font:inherit;color:var(--muted);border:0}
+.routine h3[data-a]{flex:1;cursor:pointer}
+.rchart{position:relative;margin-top:12px}.rchart select{position:absolute;right:0;top:0;width:auto;min-height:36px;background:none;border:0;color:var(--link);font-weight:550;padding:0 4px}
+.rchart .read,.rchart .empty{margin-right:150px}.rchart .read{min-height:36px}
+.sets-t{width:100%;border-collapse:collapse;text-align:center;margin-bottom:18px}.sets-t th{font-size:12px;font-weight:550;color:var(--muted);text-transform:uppercase;padding:4px}.sets-t td{padding:8px 4px}
+.r-name{display:flex;align-items:center;gap:12px;width:100%;background:none;box-shadow:none;border:0;padding:4px 0;text-align:left;color:var(--link);font-size:17px}
 .chart{position:relative;margin:14px 0 4px}
 .chart svg{display:block;width:100%;height:auto;touch-action:pan-y}
 .chart text{font:400 12.5px Lexend,sans-serif;fill:var(--muted)}
@@ -281,7 +287,9 @@ dialog .text-btn{width:100%}
 summary{min-height:48px;padding:10px 0;cursor:pointer}
 details ul{margin:0 0 14px;padding-left:22px}
 @media(prefers-reduced-motion:no-preference){main.from-r,.month.from-r{animation:from-r .22s ease-out}main.from-l,.month.from-l{animation:from-l .22s ease-out}@keyframes from-r{from{transform:translateX(36px);opacity:0}}@keyframes from-l{from{transform:translateX(-36px);opacity:0}}}
+/* A page sliding in must never widen the screen, or the whole app resizes and the bottom bar jumps. */
 body{overflow-x:hidden}
+html,body{overflow-x:clip}
 body.locked nav,body.locked #rest{display:none}
 .card h2{margin-top:0}
 /* ---------- Computer screens (wide, with a mouse). Phones and tablets keep everything above. ---------- */
@@ -395,7 +403,7 @@ const KIND = {event:'Event', study:'Study', fly:'Flying lesson'};
 const UNIT = {weight:'reps', reps:'reps', secs:'sec', mins:'min'};
 const PLATES = ['red','blue','yellow','green'];
 const KEY = 'fitness-tracker';
-const VERSION = 26; // keep the same as CACHE in sw.js
+const VERSION = 28; // keep the same as CACHE in sw.js
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -405,6 +413,7 @@ const int = (v, lo, hi, d) => { const n = Math.round(num(v) ?? NaN); return isFi
 /* ---------- Saved data. Weights are always stored in kg. ---------- */
 const starterPlan = () => STARTER.map(([name, ex]) => ({id:uid(), name, ex:ex.map(([name, type, sets, target]) => ({id:uid(), name, type, sets, target}))}));
 // A new copy holds nothing personal: this code is public.
+const cleanPlan = w => ({id:String(w.id || uid()), name:String(w.name ?? 'Workout').slice(0, 80), ex:(w.ex || []).map(cleanEx)});
 const fresh = () => ({units:'kg', goal:3, rest:90, plan:[], log:[], body:[], active:null, backupAt:0, ...life({})});
 const cleanEx = x => ({id:String(x.id || uid()), name:String(x.name ?? 'Exercise').slice(0, 80), type:TYPES[x.type] ? x.type : 'reps', sets:int(x.sets, 1, 20, 3), target:int(x.target, 1, 999, 10)});
 const isDay = v => /^\d{4}-\d\d-\d\d$/.test(v) && !isNaN(new Date(v + 'T12:00')) ? v : '';
@@ -435,7 +444,7 @@ const cleanSession = s => ({id:String(s.id || uid()), wid:String(s.wid || ''), n
 function clean(d) {
   if (!d || !Array.isArray(d.plan) || !Array.isArray(d.log)) throw Error('Not a backup');
   return {units:d.units === 'lb' ? 'lb' : 'kg', goal:int(d.goal, 1, 7, 3), rest:int(d.rest, 0, 600, 90),
-    plan:d.plan.map(w => ({id:String(w.id || uid()), name:String(w.name ?? 'Workout').slice(0, 80), ex:(w.ex || []).map(cleanEx)})),
+    plan:d.plan.map(cleanPlan),
     log:d.log.map(cleanSession).sort((a, b) => a.date - b.date),
     body:(d.body || []).filter(b => num(b.v) && /^\d{4}-\d\d-\d\d$/.test(b.d)).map(b => ({d:b.d, v:num(b.v)})).sort((a, b) => a.d < b.d ? -1 : 1),
     active:d.active ? cleanSession(d.active) : null, backupAt:+d.backupAt || 0, ...life(d)};
@@ -465,7 +474,7 @@ function ask(msg, ok) {
 }
 
 /* ---------- Screens ---------- */
-let ui = {tab:'today', sub:'train', edit:null, subj:null, ev:null, ex:null, view:null, pick:null, metric:'top', more:20, loaded:false};
+let ui = {tab:'today', sub:'train', edit:null, subj:null, ev:null, ex:null, view:null, pick:null, routine:null, metric:'top', more:20, loaded:false};
 const ICON = {today:'M12 8a4 4 0 100 8 4 4 0 000-8M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.400 1.400M17.600 17.600L19 19M19 5l-1.400 1.400M6.400 17.600L5 19', fitness:'M3 12h2m14 0h2M7 6v12M17 6v12M7 12h10', pilot:'M12 3c1 0 1.500 1.500 1.500 3v3.500L21 14v2l-7.500-2v4l2 1.500V21L12 20l-3.500 1v-1.500l2-1.500v-4L3 16v-2l7.500-4.500V6c0-1.500.500-3 1.500-3z', calendar:'M5 6h14v14H5zM5 10h14M9 3v4M15 3v4', settings:'M4 7h9m5 0h2M4 17h2m5 0h9M15.500 4.500v5M8.500 14.500v5'};
 const LABEL = {today:'Today', fitness:'Fitness', pilot:'Pilot', calendar:'Calendar', settings:'Settings'};
 const svg = d => `<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
@@ -491,7 +500,23 @@ function weekBars() {
 }
 const pick = (w, i, act) => `<li><button class="pick" data-a="${act}" data-id="${esc(w.id)}"><span class="plate" style="background:var(--${colorOf(i)})"></span><span><b>${esc(w.name)}</b><span class="muted small">${w.ex.length} ${w.ex.length === 1 ? 'exercise' : 'exercises'}</span></span></button></li>`;
 
-const nextUp = () => { const last = S.log[S.log.length - 1], li = last ? S.plan.findIndex(w => w.id === last.wid) : -1; return S.plan.length ? (li + 1) % S.plan.length : -1; };
+// An arm day named "extra day" is only suggested after 3 other workouts this week.
+const isExtra = w => /extra day/i.test(w.name);
+const nextUp = () => {
+  const main = S.plan.filter(w => !isExtra(w)), week = S.log.filter(l => l.date >= weekStart()), spare = S.plan.find(isExtra);
+  if (spare && week.filter(l => l.wid !== spare.id).length >= 3 && !week.some(l => l.wid === spare.id)) return S.plan.indexOf(spare);
+  let at = -1;
+  for (let i = S.log.length; i-- && at < 0;) at = main.findIndex(w => w.id === S.log[i].wid);
+  return main.length ? S.plan.indexOf(main[(at + 1) % main.length]) : S.plan.length ? 0 : -1;
+};
+// A ready-made muscle building plan, added only when you tap it. Names match Hevy, so old weights carry over.
+const PPL = [
+  ['ppl-push', 'Push', [['Incline Bench Press (Smith Machine)', 4, 8], ['Bench Press (Dumbbell)', 3, 10], ['Seated Shoulder Press (Machine)', 3, 10], ['Butterfly (Pec Deck)', 3, 12], ['Lateral Raise (Dumbbell)', 4, 15], ['Triceps Rope Pushdown', 3, 12], ['Overhead Triceps Extension (Cable)', 3, 12]]],
+  ['ppl-pull', 'Pull', [['Lat Pulldown (Cable)', 4, 10], ['Seated Cable Row - V Grip (Cable)', 4, 10], ['Iso-Lateral Row (Machine)', 3, 10], ['Rear Delt Reverse Fly (Cable)', 3, 15], ['EZ Bar Biceps Curl', 3, 10], ['Hammer Curl (Cable)', 3, 12]]],
+  ['ppl-legs', 'Legs', [['Squat (Barbell)', 4, 8], ['Romanian Deadlift (Barbell)', 3, 10], ['Leg Press (Machine)', 3, 12], ['Seated Leg Curl (Machine)', 4, 12], ['Leg Extension (Machine)', 3, 12], ['Standing Calf Raise (Machine)', 4, 12]]],
+  ['ppl-arms', 'Arms (extra day)', [['Preacher Curl (Machine)', 3, 12], ['Bicep Curl (Dumbbell)', 3, 10], ['Overhead Triceps Extension (Cable)', 3, 12], ['Triceps Pushdown', 3, 12], ['Hammer Curl (Cable)', 2, 12], ['Lateral Raise (Cable)', 3, 15]]]
+];
+const hasPPL = () => S.plan.some(w => w.id.startsWith('ppl-'));
 const work = x => x.sets.filter(t => t.k !== 'w'); // warmups never count towards volume or records
 const volume = l => l.ex.reduce((a, x) => a + (x.type === 'weight' ? work(x).reduce((b, t) => b + (t.w || 0) * (t.r || 0), 0) : 0), 0);
 const vol = kg => Math.round(S.units === 'lb' ? kg * LB : kg).toLocaleString('en-IE') + ' ' + S.units;
@@ -507,9 +532,9 @@ function known() {
 function routines() {
   const ni = nextUp(), p = planFor(dayKey()), off = p === 'home' || p === 'out'; // said no gym today
   return `${off ? `<p class="tile quiet">${ic('moon')}Rest day</p>` : `<button class="tile" data-a="start-empty">${ic('plus')}Start empty workout</button>`}
-  <h2>Routines</h2><div class="two"><button class="tile" data-a="add-workout">${ic('clipboard')}New routine</button><button class="tile" data-a="sub" data-t="exercises">${ic('search')}Exercises</button></div>
-  ${S.plan.map((w, i) => `<section class="ex routine"><div class="row between nowrap"><h3>${esc(w.name)}${i === ni ? '<i class="next-dot" title="Next up"></i>' : ''}</h3><button class="icon-btn flat" data-a="edit" data-id="${esc(w.id)}" aria-label="Edit ${esc(w.name)}">${ic('more')}</button></div>
-    <p class="muted clamp">${esc(w.ex.map(x => x.name).filter(Boolean).join(', ')) || 'No exercises yet'}</p>
+  <h2>Routines</h2>${hasPPL() ? '' : `<button class="tile" data-a="add-ppl">${ic('dumbbell')}Add push, pull, legs plan</button>`}<div class="two"><button class="tile" data-a="add-workout">${ic('clipboard')}New routine</button><button class="tile" data-a="sub" data-t="exercises">${ic('search')}Exercises</button></div>
+  ${S.plan.map((w, i) => `<section class="ex routine"><div class="row between nowrap"><h3 data-a="routine" data-id="${esc(w.id)}">${esc(w.name)}${i === ni ? '<i class="next-dot" title="Next up"></i>' : ''}</h3><button class="icon-btn flat" data-a="edit" data-id="${esc(w.id)}" aria-label="Edit ${esc(w.name)}">${ic('more')}</button></div>
+    <button class="open-r muted clamp" data-a="routine" data-id="${esc(w.id)}">${esc(w.ex.map(x => x.name).filter(Boolean).join(', ')) || 'No exercises yet'}</button>
     ${off ? '' : `<button class="main-btn" data-a="start" data-id="${esc(w.id)}">Start routine</button>`}</section>`).join('')}`;
 }
 function pastWorkouts() {   // not `history`: that name belongs to the browser
@@ -545,9 +570,35 @@ function exercisePage(k) {
   const record = key => Math.max(0, ...past.map(p => M[key][1](p.sets)));
   return `<button class="icon-btn" data-back aria-label="Back" data-a="exercise" data-id="">${ic("left")}</button><h1>${esc(x.name)}</h1>
   ${past.length ? `<div class="seg three">${Object.entries(M).map(([key, v]) => `<button data-a="metric" data-t="${key}" ${key === m ? 'aria-current="page"' : ''}>${v[0]}</button>`).join('')}</div>
-  ${chart('ex', past.map(p => ({t:p.l.date, v:val(M[m][1](p.sets))})), unit)}
+  <div class="rchart"><select data-p="ex-range" aria-label="Time shown">${[[0, 'All time'], [30, 'Last month'], [91, 'Last 3 months']].map(([v, t]) => `<option value="${v}" ${v === (ui.exRange || 0) ? 'selected' : ''}>${t}</option>`).join('')}</select>
+  ${chart('ex', past.filter(p => !ui.exRange || p.l.date >= Date.now() - ui.exRange * 864e5).map(p => ({t:p.l.date, v:val(M[m][1](p.sets))})), unit) || '<p class="read">Nothing in this time</p>'}</div>
   <h2>Personal records</h2>${stats(Object.keys(M).map(key => [M[key][0], val(record(key)) + ' ' + unit]))}
   <h2>History</h2><ul class="list">${[...past].reverse().map(p => `<li><button class="pick" data-a="view" data-id="${esc(p.l.id)}"><span><b>${dstr(p.l.date)}</b><span class="muted small">${esc(p.sets.map(t => (t.k ? SETK[t.k] + ' ' : '') + setText(x, t)).join(', '))}</span></span></button></li>`).join('')}</ul>` : '<p class="muted">No sets logged yet.</p>'}`;
+}
+// One routine: how it has gone, and what is in it.
+const reps = l => l.ex.reduce((a, x) => a + (x.type === 'secs' || x.type === 'mins' ? 0 : work(x).reduce((b, t) => b + (t.r || 0), 0)), 0);
+const TRACK = {volume:['Volume', l => +show(volume(l)), ''], reps:['Reps', reps, 'reps'], dur:['Duration', l => l.dur || 0, 'min']};
+function routinePage(w) {
+  charts = {};
+  const m = TRACK[ui.track] ? ui.track : 'volume', days = ui.range === 30 ? 30 : 91, unit = TRACK[m][2] || S.units;
+  // Older history has its own ids, so it is matched by the routine's name.
+  const mine = S.log.filter(l => l.wid === w.id || (!S.plan.some(x => x.id === l.wid) && same(l.name, w.name)));
+  const pts = mine.filter(l => l.date >= Date.now() - days * 864e5).map(l => ({t:l.date, v:TRACK[m][1](l)})).filter(x => x.v);
+  const table = x => {
+    const last = lastTime(x), timed = x.type === 'secs' || x.type === 'mins', heavy = x.type === 'weight';
+    const rows = Array.from({length:x.sets}, (_, j) => { const t = last && last.sets[Math.min(j, last.sets.length - 1)];
+      return `<tr><td>${j + 1}</td>${heavy ? `<td>${t && t.w ? show(t.w) : '-'}</td>` : ''}<td>${t && t.r || x.target}</td></tr>`; }).join('');
+    return `<table class="sets-t"><tr><th>Set</th>${heavy ? `<th>${S.units}</th>` : ''}<th>${timed ? UNIT[x.type] : 'Reps'}</th></tr>${rows}</table>`;
+  };
+  return `<div class="row between nowrap"><button class="icon-btn" data-back aria-label="Back" data-a="routine" data-id="">${ic('left')}</button><span class="muted">Routine</span><button class="icon-btn" data-a="edit" data-id="${esc(w.id)}" aria-label="Edit routine">${ic('more')}</button></div>
+  <h1>${esc(w.name)}</h1>
+  <button class="main-btn" data-a="start" data-id="${esc(w.id)}">Start routine</button>
+  <div class="rchart"><select data-p="range" aria-label="Time shown"><option value="30" ${days === 30 ? 'selected' : ''}>Last month</option><option value="91" ${days === 91 ? 'selected' : ''}>Last 3 months</option></select>
+  ${pts.length ? chart('routine', pts, unit) : `<p class="read">No workouts yet</p><p class="muted small empty">Your ${TRACK[m][0].toLowerCase()} shows here after you finish this routine.</p>`}</div>
+  <div class="pills">${Object.entries(TRACK).map(([k, v]) => `<button data-a="track" data-t="${k}" ${k === m ? 'aria-current="page"' : ''}>${v[0]}</button>`).join('')}</div>
+  <div class="row between"><h2>Exercises</h2><button class="text-btn" data-a="edit" data-id="${esc(w.id)}">Edit routine</button></div>
+  ${w.ex.map(x => `<section class="r-ex"><button class="r-name" data-a="exercise" data-id="${esc(exKey(x))}"><span class="dot">${ic('dumbbell')}</span><b>${esc(x.name)}</b></button>
+    <p class="muted small meta">${ic('clock', 16)}Rest timer: ${S.rest ? clock(S.rest) : 'off'}</p>${table(x)}</section>`).join('') || '<p class="muted">No exercises yet.</p>'}`;
 }
 // Choose an exercise for the open workout or routine.
 function picker() {
@@ -562,6 +613,8 @@ function fitness() {
   if (ui.ex && known().has(ui.ex)) return exercisePage(ui.ex);
   if (ui.sub === 'train' && S.active) return session();
   if (ui.sub === 'train' && W()) return plan();
+  const open = ui.sub === 'train' && S.plan.find(w => w.id === ui.routine);
+  if (open) return routinePage(open);
   const seg = `<div class="seg four">${[['train', 'Workout'], ['history', 'History'], ['exercises', 'Exercises'], ['progress', 'Progress']].map(([k, t]) => `<button data-a="sub" data-t="${k}" ${ui.sub === k ? 'aria-current="page"' : ''}>${t}</button>`).join('')}</div>`;
   return '<h1>Fitness</h1>' + seg + ({train:routines, history:pastWorkouts, exercises, progress}[ui.sub] || routines)();
 }
@@ -1181,7 +1234,7 @@ function gymRow() {
   if (trained(k)) return `<p class="tile quiet">${ic('dumbbell')}Gym done</p>`;
   if (planFor(k) !== 'gym' || booked(k)) return '';
   const nx = S.plan[nextUp()], n = S.log.filter(l => l.date >= weekStart()).length;
-  return card(esc(nx ? nx.name : 'Empty workout'), `${n} of ${S.goal} this week`, `<button class="main-btn" ${nx ? `data-a="start" data-id="${esc(nx.id)}"` : 'data-a="start-empty"'}>${ic('play')}Start workout</button>`);
+  return card(esc(nx ? nx.name : 'Empty workout'), nx && isExtra(nx) ? `${n} done this week. Only if you can.` : `${n} of ${S.goal} this week`, `<button class="main-btn" ${nx ? `data-a="start" data-id="${esc(nx.id)}"` : 'data-a="start-empty"'}>${ic('play')}Start workout</button>`);
 }
 // Flying and other events in the next 2 weeks.
 function ahead() {
@@ -1338,7 +1391,7 @@ const WIDE = matchMedia('(min-width:900px) and (pointer:fine)');
 const SIDE = ['Workout', 'Back up your data', 'Exam deadline', 'Flight hours', 'Big steps', 'Plan my study', 'Body weight'];
 function widen() {
   const app = $('#app'), settings = ui.tab === 'settings';
-  const form = !!(ui.focus || ui.ev || ui.pp || ui.subj || ui.edit || (ui.tab === 'fitness' && (ui.view || ui.pick || ui.ex || (ui.sub === 'train' && S.active))));
+  const form = !!(ui.focus || ui.ev || ui.pp || ui.subj || ui.edit || (ui.tab === 'fitness' && (ui.view || ui.pick || ui.ex || ui.routine || (ui.sub === 'train' && S.active))));
   app.dataset.tab = ui.tab; app.className = form ? 'form' : '';
   if (!WIDE.matches || form) return;
   const el = (tag, cls) => Object.assign(document.createElement(tag), {className:cls});
@@ -1358,7 +1411,7 @@ WIDE.addEventListener('change', () => { if (!typing()) render(); });
 // Each screen remembers how far down you were, so Back returns you there.
 const places = {};
 let shown = '';
-const screenKey = () => [ui.tab, ui.tab === 'fitness' ? ui.sub : ui.tab === 'calendar' ? calView() : '', ui.pp, ui.subj, ui.view, ui.ex, ui.edit, ui.pick, ui.ev, ui.focus].map(x => x || '').join('|');
+const screenKey = () => [ui.tab, ui.tab === 'fitness' ? ui.sub : ui.tab === 'calendar' ? calView() : '', ui.pp, ui.subj, ui.view, ui.ex, ui.edit, ui.pick, ui.ev, ui.focus, ui.routine].map(x => x || '').join('|');
 // Remember which Today panels are open, so a refresh does not snap them shut.
 document.addEventListener('toggle', e => { const k = e.target.dataset?.k; if (k) (ui.open ||= {})[k] = e.target.open; }, true);
 function render(top) {
@@ -1384,7 +1437,7 @@ const slide = (el, step) => { if (!el) return; el.classList.remove('from-l', 'fr
 const backButton = () => $('#ev-form')?.dataset.typed ? null : $('#app [data-back]');
 function swipe(step) {
   if (ui.ev || ui.focus || locked()) return; // a part filled event is never thrown away by a swipe
-  if (ui.pp || ui.subj || ui.edit || ui.view || ui.pick || ui.ex) { if (step > 0) return; ui.back = true; if (ui.pick) ui.pick = null; else if (ui.view) ui.view = null; else if (ui.ex) ui.ex = null; else if (ui.subj) ui.subj = null; else ui.pp = ui.edit = null; } // swipe right goes back
+  if (ui.pp || ui.subj || ui.edit || ui.view || ui.pick || ui.ex || ui.routine) { if (step > 0) return; ui.back = true; if (ui.pick) ui.pick = null; else if (ui.view) ui.view = null; else if (ui.ex) ui.ex = null; else if (ui.subj) ui.subj = null; else if (ui.pp || ui.edit) ui.pp = ui.edit = null; else ui.routine = null; } // swipe right goes back
   else {
     const part = ui.tab === 'calendar' ? calView() : ui.sub;
     const at = PAGES.findIndex(p => p[0] === ui.tab && (!p[1] || p[1] === part)), to = PAGES[at + step]; if (!to) return;
@@ -1422,8 +1475,10 @@ async function refresh() {
   if (navigator.onLine) el.hidden = true; else { el.className = 'off'; el.setAttribute('aria-label', 'No signal'); setTimeout(() => { el.hidden = true; el.className = ''; }, 1500); }
 }
 document.addEventListener('touchstart', e => {
-  const p = e.touches[0];
-  pull = e.touches.length === 1 && scrollY <= 0 && !locked() && $('#pull').hidden && !e.target.closest('input, select, textarea, dialog, nav') ? {x:p.clientX, y:p.clientY, ready:false} : null;
+  const p = e.touches[0], t = e.target;
+  // Boxes can be pulled over too, but not the one being typed in, or a note scrolled part way down.
+  const busy = t === document.activeElement && t.matches('input, textarea') || t.matches('textarea') && t.scrollTop > 0;
+  pull = e.touches.length === 1 && scrollY <= 0 && !locked() && $('#pull').hidden && !busy && !t.closest('dialog, nav') ? {x:p.clientX, y:p.clientY, ready:false} : null;
 }, {passive:true});
 document.addEventListener('touchmove', e => {
   if (!pull) return; const p = e.touches[0], dx = p.clientX - pull.x, dy = p.clientY - pull.y, el = $('#pull');
@@ -1469,7 +1524,7 @@ function addExercise(name, type) {
 }
 const W = () => S.plan.find(w => w.id === ui.edit);
 const ACT = {
-  tab(d) { rec?.abort(); ui.focus = false; ui.tab = d.t; ui.edit = ui.pp = ui.subj = ui.ev = ui.view = ui.pick = ui.ex = null; if (d.t === 'fitness') ui.sub = 'train'; render(true); },
+  tab(d) { rec?.abort(); ui.focus = false; ui.tab = d.t; ui.edit = ui.pp = ui.subj = ui.ev = ui.view = ui.pick = ui.ex = ui.routine = null; if (d.t === 'fitness') ui.sub = 'train'; render(true); },
   sub(d) { ui.tab = 'fitness'; ui.sub = d.t; ui.edit = ui.view = ui.pick = ui.ex = null; ui.more = 20; render(true); },
   subj(d) { ui.subj = d.id || null; render(true); },
   'cal-view'(d) { localStorage.setItem(CALV, d.t); render(true); },
@@ -1507,12 +1562,21 @@ const ACT = {
   kind(d) { const t = S.active.ex[d.i].sets[d.j], next = {undefined:'w', w:'f', f:'d'}[t.k]; if (next) t.k = next; else delete t.k; save(); render(); },
   view(d) { ui.view = d.id || null; render(true); },
   exercise(d) { ui.ex = d.id || null; ui.view = null; ui.metric = 'top'; if (S.active && d.id) ui.sub = 'train'; render(true); },
+  routine(d) { ui.routine = d.id || null; render(true); },
+  track(d) { ui.track = d.t; render(); },
   metric(d) { ui.metric = d.t; render(); },
   bars(d) { ui.bars = d.t; render(); },
   pp(d) { ui.pp = d.id || null; render(true); },
   more() { ui.more += 20; render(); },
   day(d) { const k = dayKey(); S.days = S.days.filter(x => x.d !== k); if (d.id) S.days.push({d:k, p:d.id}); save(); render(); },
   dictate,
+  'add-ppl'() {
+    if (hasPPL()) return;
+    // An exercise you have logged before keeps the way it was tracked.
+    const typeOf = name => S.log.flatMap(l => l.ex).concat(S.plan.flatMap(w => w.ex)).find(x => same(x.name, name))?.type || 'weight';
+    S.plan.unshift(...PPL.map(([id, name, ex]) => cleanPlan({id, name, ex:ex.map(([n, sets, target]) => ({name:n, type:typeOf(n), sets, target}))})));
+    save(); render(); toast('Plan added.');
+  },
   len(d) { ui.len = +d.id; render(); },
   goto(d) { ui.tab = 'pilot'; ui.pp = d.id; render(true); },
   answer(d) { localStorage.setItem(KEY + '-quiz', JSON.stringify({d:dayKey(), i:+d.id})); render(); },
@@ -1585,6 +1649,8 @@ document.addEventListener('change', e => {
   if (p === 'study-subj') { ui.subjNow = t.value; render(); }
   if (p === 'study-at') { S.study.t = isTime(t.value) || '19:00'; save(); }
   if (p === 'icao') { const v = icaoCode(t.value.trim()); if (t.value.trim() && !v) return toast('Use the 4-letter airfield code.'); S.pilot.icao = v; wxTry = 0; save(); render(); }
+  if (p === 'ex-range') { ui.exRange = +t.value; render(); }
+  if (p === 'range') { ui.range = +t.value; render(); }
   if (p === 'units') { S.units = t.value; save(); }
 });
 document.addEventListener('input', e => { if (e.target.id === 'go-over' && F) { F.note = e.target.value; keepFocus(); } });
