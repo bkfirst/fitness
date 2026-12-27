@@ -295,7 +295,7 @@ const KIND = {event:'Event', study:'Study', fly:'Flying lesson'};
 const UNIT = {weight:'reps', reps:'reps', secs:'sec', mins:'min'};
 const PLATES = ['red','blue','yellow','green'];
 const KEY = 'fitness-tracker';
-const VERSION = 16; // keep the same as CACHE in sw.js
+const VERSION = 17; // keep the same as CACHE in sw.js
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -394,11 +394,11 @@ function known() {
   return m;
 }
 function routines() {
-  const ni = nextUp();
-  return `<button class="main-btn" data-a="start-empty">Start empty workout</button>
+  const ni = nextUp(), p = planFor(dayKey()), off = p === 'home' || p === 'out'; // said no gym today
+  return `${off ? '<p class="muted small">No gym today. To start a workout, change your plan on Today.</p>' : '<button class="main-btn" data-a="start-empty">Start empty workout</button>'}
   <h2>My routines</h2>${S.plan.length ? S.plan.map((w, i) => `<section class="ex routine"><h3>${esc(w.name)}</h3>${i === ni ? '<p class="done-txt small">Next up</p>' : ''}
     <p class="muted small">${esc(w.ex.map(x => x.name).filter(Boolean).join(', ')) || 'No exercises yet'}</p>
-    <button class="line-btn" data-a="start" data-id="${esc(w.id)}">Start routine</button><button class="text-btn small" data-a="edit" data-id="${esc(w.id)}">Edit</button></section>`).join('') : '<p class="muted">No routines yet. Make one, or save one from your history.</p>'}
+    ${off ? '' : `<button class="line-btn" data-a="start" data-id="${esc(w.id)}">Start routine</button>`}<button class="text-btn small" data-a="edit" data-id="${esc(w.id)}">Edit</button></section>`).join('') : '<p class="muted">No routines yet. Make one, or save one from your history.</p>'}
   <button class="line-btn" data-a="add-workout">New routine</button>`;
 }
 function history() {
@@ -979,6 +979,12 @@ function today() {
   if (needPlan()) return head + note + `<section class="card"><h3>What are your plans today?</h3><div class="choices">${Object.entries(DAYP).map(([v, n]) => `<button class="line-btn" data-a="day" data-id="${v}">${n}</button>`).join('')}</div></section>`;
   return head + note + studyCard() + gymRow() + ahead();
 }
+const elapsed = () => { const s = Math.max(0, Math.floor((Date.now() - S.active.date) / 1000)); return (s >= 3600 ? Math.floor(s / 3600) + ':' + String(Math.floor(s / 60) % 60).padStart(2, '0') : Math.floor(s / 60)) + ':' + String(s % 60).padStart(2, '0'); };
+function liveStats() {
+  const done = {ex:S.active.ex.map(x => ({...x, sets:x.sets.filter(t => t.done)}))};
+  return stats([['Time', `<span id="elapsed">${elapsed()}</span>`], ['Volume', vol(volume(done))], ['Sets', done.ex.reduce((a, x) => a + x.sets.length, 0)]]);
+}
+setInterval(() => { const el = $('#elapsed'); if (el && S.active) el.textContent = elapsed(); }, 1000);
 function session() {
   const A = S.active;
   return `<div class="row between"><h1>${esc(A.name)}</h1><button class="line-btn" data-a="finish">Finish</button></div>
