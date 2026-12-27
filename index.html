@@ -97,6 +97,8 @@ label>input,label>select{margin-top:6px;font-weight:400;font-size:16px}
 .routine .line-btn{margin-right:18px}
 .choices{display:grid;gap:8px;margin-top:12px}
 .choices button{width:100%}
+body{overscroll-behavior-y:contain}
+#pull{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 8px);transform:translateX(-50%);z-index:20;background:var(--act);color:var(--on-act);font-size:13px;font-weight:600;padding:6px 14px;border-radius:99px;white-space:nowrap}
 textarea{width:100%;background:var(--surface);border:1.5px solid var(--line);border-radius:10px;padding:8px 12px;margin-top:6px;resize:vertical;font-weight:400;font-size:16px}
 .mic{display:grid;place-items:center;width:44px;padding:0;background:var(--soft);color:var(--link)}
 .mic[aria-pressed=true]{background:var(--act);color:var(--on-act)}
@@ -261,6 +263,7 @@ body.locked nav,body.locked #rest{display:none}
 <main id="app" tabindex="-1"></main>
 <div id="rest" hidden><div><span id="rest-t" role="timer"></span><button data-a="skip-rest">Skip rest</button></div></div>
 <div id="toast" role="status" hidden></div>
+<div id="pull" role="status" hidden></div>
 <nav aria-label="Main"><div id="tabs"></div></nav>
 <dialog id="dlg"><p id="dlg-p"></p><button class="main-btn" id="dlg-ok"></button><button class="text-btn" id="dlg-no">Go back</button></dialog>
 <script>
@@ -295,7 +298,7 @@ const KIND = {event:'Event', study:'Study', fly:'Flying lesson'};
 const UNIT = {weight:'reps', reps:'reps', secs:'sec', mins:'min'};
 const PLATES = ['red','blue','yellow','green'];
 const KEY = 'fitness-tracker';
-const VERSION = 18; // keep the same as CACHE in sw.js
+const VERSION = 19; // keep the same as CACHE in sw.js
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -1155,6 +1158,27 @@ document.addEventListener('touchend', e => {
   else if (month) { ACT['cal-month']({t:String(step)}); slide($('.month'), step); }
   else swipe(step);
 }, {passive:true});
+
+/* ---------- Pull down to refresh ---------- */
+let pull = null;
+async function refresh() {
+  const el = $('#pull'); el.textContent = 'Refreshing'; el.hidden = false;
+  navigator.serviceWorker?.getRegistration().then(r => r?.update()).catch(() => {}); // a newer version of the app
+  if (navigator.onLine) { cloudOpen(true); await Promise.all([sync(true), new Promise(ok => setTimeout(ok, 800))]); }
+  el.hidden = true; if (!typing()) render();
+  toast(!navigator.onLine ? 'No signal. Showing what is saved on this device.' : S.google.id && !token() ? 'Refreshed. To update Google Calendar, connect again on Calendar.' : 'Up to date.');
+}
+document.addEventListener('touchstart', e => {
+  const p = e.touches[0];
+  pull = e.touches.length === 1 && scrollY <= 0 && !locked() && $('#pull').hidden && !e.target.closest('input, select, textarea, dialog, nav') ? {x:p.clientX, y:p.clientY, ready:false} : null;
+}, {passive:true});
+document.addEventListener('touchmove', e => {
+  if (!pull) return; const p = e.touches[0], dx = p.clientX - pull.x, dy = p.clientY - pull.y, el = $('#pull');
+  if (e.touches.length > 1 || scrollY > 0 || Math.abs(dx) > Math.max(30, dy)) { pull = null; el.hidden = true; return; } // a sideways swipe or a scroll
+  pull.ready = dy > 110; el.hidden = dy < 40; el.textContent = pull.ready ? 'Release to refresh' : 'Pull to refresh';
+}, {passive:true});
+document.addEventListener('touchcancel', () => { if (pull) $('#pull').hidden = true; pull = null; });
+document.addEventListener('touchend', () => { if (!pull) return; const go = pull.ready; pull = null; if (go) refresh(); else $('#pull').hidden = true; }, {passive:true});
 
 /* ---------- Rest timer ---------- */
 let restEnd = 0, audio, lock;
