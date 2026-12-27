@@ -26,6 +26,7 @@ One web app for planning day-to-day life. Hosted free on GitHub Pages at https:/
 - **Pilot**: EASA PPL(A). 9 exams with syllabus topics, the 18-month exam deadline, flight hours against the minimums (45 total, 25 dual, 10 solo, 5 solo cross-country), big steps.
 - **Calendar**: events, and "Plan my study", which fits study around busy days.
 - **Google Calendar sync**: both ways, from the browser. The token lasts about an hour. Client ID is entered in Settings.
+- **Flight school bookings**: read-only from a second Google calendar (Private Radar, subscribed by link). The Calendar ID is entered in Settings. Never commit the link or ID.
 - **Live sync**: Firebase Realtime Database over REST, with EventSource for live updates and email/password sign-in. Data is split into small pieces by `flat()`, rebuilt by `join()`, merged in `reconcile()`. Newest change wins.
 - **Backup and restore**: a JSON file, from Settings.
 

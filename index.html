@@ -239,7 +239,7 @@ const KIND = {event:'Event', study:'Study', fly:'Flying lesson'};
 const UNIT = {weight:'reps', reps:'reps', secs:'sec', mins:'min'};
 const PLATES = ['red','blue','yellow','green'];
 const KEY = 'fitness-tracker';
-const VERSION = 13; // keep the same as CACHE in sw.js
+const VERSION = 14; // keep the same as CACHE in sw.js
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -253,6 +253,7 @@ const fresh = () => ({units:'kg', goal:3, rest:90, plan:[], log:[], body:[], act
 const cleanEx = x => ({id:String(x.id || uid()), name:String(x.name ?? 'Exercise').slice(0, 80), type:TYPES[x.type] ? x.type : 'reps', sets:int(x.sets, 1, 20, 3), target:int(x.target, 1, 999, 10)});
 const isDay = v => /^\d{4}-\d\d-\d\d$/.test(v) && !isNaN(new Date(v + 'T12:00')) ? v : '';
 const isTime = v => /^([01]\d|2[0-3]):[0-5]\d$/.test(v) ? v : '';
+const schoolId = v => /^[\w.%+-]+@(import|group)\.calendar\.google\.com$/.test(v || '') ? v : '';
 // Calendar and pilot data. Missing parts get filled in, so data from the first version still loads.
 function life(d) {
   const P = d.pilot || {}, subj = {};
@@ -263,6 +264,8 @@ function life(d) {
     events:(d.events || []).filter(e => isDay(e.d)).map(e => ({id:String(e.id || uid()), title:String(e.title || 'Event').slice(0, 200), d:e.d, e:isDay(e.e) > e.d ? e.e : '', t:isTime(e.t), m:int(e.m, 5, 1440, 60), kind:KIND[e.kind] ? e.kind : 'event', subj:SUBJ[e.subj] ? e.subj : '', topic:String(e.topic || '').slice(0, 80), auto:!!e.auto, done:!!e.done, gid:/^[\w-]+$/.test(e.gid || '') ? e.gid : '', dirty:+e.dirty || 0, google:!!e.google, free:!!e.free})),
     goals:(d.goals || []).map(g => ({id:String(g.id || uid()), name:String(g.name || 'Goal').slice(0, 80), by:isDay(g.by), steps:(g.steps || []).map(x => ({id:String(x.id || uid()), t:String(x.t || '').slice(0, 120), done:!!x.done}))})),
     google:{id:String((d.google || {}).id || '').slice(0, 200), who:String((d.google || {}).who || '').slice(0, 200), at:+(d.google || {}).at || 0, gone:((d.google || {}).gone || []).filter(x => /^[\w-]+$/.test(x))},
+    // Flight school bookings are read-only, so they are kept apart from your own events.
+    school:{id:schoolId((d.school || {}).id), list:((d.school || {}).list || []).filter(b => isDay(b.d)).map(b => ({id:String(b.id).slice(0, 200), title:String(b.title || 'Booking').slice(0, 200), d:b.d, e:isDay(b.e) > b.d ? b.e : '', t:isTime(b.t), m:int(b.m, 5, 1440, 60), where:String(b.where || '').slice(0, 120), kind:'fly', school:true}))},
     study:{n:int((d.study || {}).n, 1, 7, 3), t:isTime((d.study || {}).t) || '19:00', m:int((d.study || {}).m, 15, 240, 45)}
   };
 }
@@ -344,7 +347,7 @@ const mins = t => +t.slice(0, 2) * 60 + +t.slice(3);
 const long = m => (m >= 60 ? Math.floor(m / 60) + ' hr ' : '') + (m % 60 ? m % 60 + ' min' : '');
 const onDay = (e, k) => e.d <= k && (e.e || e.d) >= k;
 const byTime = (a, b) => (a.d + (a.t || '00:00')) < (b.d + (b.t || '00:00')) ? -1 : 1;
-const calItem = e => `<li class="item"><button class="open" data-a="ev" data-id="${esc(e.id)}"><b>${esc(e.title)}</b><span class="muted small">${[e.t ? e.t + ', ' + long(e.m).trim() : e.kind === 'study' ? 'Any time' : 'All day', e.e ? 'Until ' + dstr(noon(e.e)) : '', e.kind === 'study' ? esc(e.topic) : ''].filter(Boolean).join('. ')}</span></button>${e.kind === 'study' ? `<button class="tick" data-a="did" data-id="${esc(e.id)}" aria-pressed="${e.done}" aria-label="${esc(e.title)} done">${svg('M5 12.500l4.500 4.500L19 7')}</button>` : '<span></span>'}</li>`;
+const calItem = e => e.school ? `<li class="item"><span><b>${esc(e.title)}</b><span class="muted small">${[e.t ? e.t + ', ' + long(e.m).trim() : 'All day', 'Flight school', esc(e.where)].filter(Boolean).join('. ')}</span></span><span></span></li>` : `<li class="item"><button class="open" data-a="ev" data-id="${esc(e.id)}"><b>${esc(e.title)}</b><span class="muted small">${[e.t ? e.t + ', ' + long(e.m).trim() : e.kind === 'study' ? 'Any time' : 'All day', e.e ? 'Until ' + dstr(noon(e.e)) : '', e.kind === 'study' ? esc(e.topic) : ''].filter(Boolean).join('. ')}</span></button>${e.kind === 'study' ? `<button class="tick" data-a="did" data-id="${esc(e.id)}" aria-pressed="${e.done}" aria-label="${esc(e.title)} done">${svg('M5 12.500l4.500 4.500L19 7')}</button>` : '<span></span>'}</li>`;
 // Subjects being studied, soonest exam first, each with its next unticked topic.
 function studyQueue() {
   const T = dayKey(), P = S.pilot.subj, ks = Object.keys(SUBJ);
@@ -356,7 +359,7 @@ function planStudy() {
   const T = dayKey(), now = new Date(), O = S.study, from = mins(O.t), q = studyQueue();
   if (!q.length) return toast('No subjects left to study.');
   drop(e => e.auto && !e.done && e.d >= T);
-  const busy = k => S.events.some(e => !e.free && onDay(e, k) && (e.kind === 'study' || !e.t || e.e || (mins(e.t) < from + O.m && mins(e.t) + e.m > from)));
+  const busy = k => everything().some(e => !e.free && onDay(e, k) && (e.kind === 'study' || !e.t || e.e || (mins(e.t) < from + O.m && mins(e.t) + e.m > from)));
   const left = Object.fromEntries(q.map(k => [k, topicsLeft(k).filter(t => !S.events.some(e => e.kind === 'study' && !e.done && e.d >= T && e.subj === k && e.topic === t))]));
   let made = 0, turn = 0, skipped = 0;
   for (let w = 0; w < 2; w++) {
@@ -372,7 +375,7 @@ function planStudy() {
 }
 function calendar() {
   if (ui.ev) return eventForm();
-  const T = dayKey(), up = S.events.filter(e => (e.e || e.d) >= T).sort(byTime), days = [...new Set(up.map(e => e.d < T ? T : e.d))].sort();
+  const T = dayKey(), up = everything().filter(e => (e.e || e.d) >= T).sort(byTime), days = [...new Set(up.map(e => e.d < T ? T : e.d))].sort();
   const old = S.events.filter(e => (e.e || e.d) < T).sort(byTime).reverse().slice(0, 30);
   const sel = (p, list) => list.map(([v, t]) => `<option value="${v}" ${v == S.study[p] ? 'selected' : ''}>${t}</option>`).join('');
   return `<h1>Calendar</h1><button class="main-btn" data-a="ev" data-id="">Add an event</button>${syncLine()}
@@ -430,8 +433,8 @@ function backFromGoogle() {
   localStorage.setItem(TK, JSON.stringify({t:q.get('access_token'), exp:Date.now() + (+q.get('expires_in') || 3600) * 1000}));
   sync();
 }
-async function call(method, path, body) {
-  const res = await fetch(API + path, {method, headers:{Authorization:'Bearer ' + token(), ...(body ? {'Content-Type':'application/json'} : {})}, body:body ? JSON.stringify(body) : undefined});
+async function call(method, path, body, base = API) {
+  const res = await fetch(base + path, {method, headers:{Authorization:'Bearer ' + token(), ...(body ? {'Content-Type':'application/json'} : {})}, body:body ? JSON.stringify(body) : undefined});
   if (res.status === 401) { localStorage.removeItem(TK); throw Error('signin'); }
   if (res.status === 429 || res.status >= 500) throw Error('busy');
   let j = {}; try { j = await res.json(); } catch (e) {}
@@ -456,6 +459,16 @@ function fromGoogle(g) {
   const a = new Date(g.start.dateTime), dur = Math.max(5, Math.round((new Date(g.end.dateTime) - a) / 60000)), k = Math.ceil(dur / 1440) - 1, d = dayKey(a);
   return {...o, d, e:k > 0 ? addDays(d, k) : '', t:String(a.getHours()).padStart(2, '0') + ':' + String(a.getMinutes()).padStart(2, '0'), m:dur - Math.max(0, k) * 1440};
 }
+// The flight school's calendar is only ever read, never changed.
+async function readSchool(D) {
+  const id = D.school.id; if (!id) return;
+  const base = 'https://www.googleapis.com/calendar/v3/calendars/' + encodeURIComponent(id) + '/events';
+  const x = await call('GET', '?' + new URLSearchParams({singleEvents:'true', orderBy:'startTime', maxResults:'250', timeMin:new Date(dayKey() + 'T00:00').toISOString(), timeMax:new Date(addDays(dayKey(), 365) + 'T00:00').toISOString()}), null, base);
+  if (!x.ok) return toast('Google would not open the flight school calendar. Check its ID in Settings.');
+  if (D.school.id !== id) return;
+  D.school.list = (x.j.items || []).map(g => { const n = fromGoogle(g); return n && {id:'s-' + g.id, title:(g.summary || 'Booking').slice(0, 200), d:n.d, e:n.e, t:n.t, m:n.m, where:(g.location || '').slice(0, 120), kind:'fly', school:true}; }).filter(Boolean);
+}
+const everything = () => S.events.concat(S.school.list);
 async function sync(quiet) {
   if (!S.google.id) return; if (!token()) return quiet ? null : signIn();
   if (syncing) { again = true; return; }
@@ -478,6 +491,7 @@ async function sync(quiet) {
       const x = await call('GET', '?' + new URLSearchParams({singleEvents:'true', orderBy:'startTime', maxResults:'1000', timeMin:new Date(from + 'T00:00').toISOString(), timeMax:new Date(to + 'T00:00').toISOString(), ...(page ? {pageToken:page} : {})}));
       if (!x.ok) throw Error('busy'); got.push(...(x.j.items || [])); page = x.j.nextPageToken || ''; who = x.j.summary || who;
     } while (page);
+    await readSchool(D);
     if (S !== D) return;
     const live = new Set();
     got.forEach(g => { const n = fromGoogle(g); if (!n || D.google.gone.includes(n.gid)) return; live.add(n.gid); const e = D.events.find(e => e.gid === n.gid); if (!e) D.events.push({id:'g-' + n.gid, ...n}); else if (!e.dirty) Object.assign(e, n); });
@@ -510,7 +524,7 @@ const PIECES = /^(set|order|plan|log|body|active|ev|goal|subj|mile|fly|gone):/;
 // Split all the info into small pieces, so two devices can change different things at once.
 function flat(from) {
   const d = clean(JSON.parse(JSON.stringify(from))), o = {}, put = (k, v) => { o[k] = JSON.stringify(v); };
-  put('set:units', d.units); put('set:goal', d.goal); put('set:rest', d.rest); put('set:study', d.study); put('set:first', d.pilot.first); put('set:google', {id:d.google.id, who:d.google.who});
+  put('set:units', d.units); put('set:goal', d.goal); put('set:rest', d.rest); put('set:study', d.study); put('set:first', d.pilot.first); put('set:google', {id:d.google.id, who:d.google.who}); if (d.school.id) put('set:school', d.school);
   put('order:plan', d.plan.map(w => w.id)); d.plan.forEach(w => put('plan:' + w.id, w)); d.log.forEach(l => put('log:' + l.id, l)); d.body.forEach(b => put('body:' + b.d, b));
   if (d.active) put('active:now', d.active);
   d.events.forEach(e => put('ev:' + e.id, e)); d.goals.forEach(g => put('goal:' + g.id, g)); d.pilot.flights.forEach(f => put('fly:' + f.id, f)); d.pilot.miles.forEach(m => put('mile:' + m, 1));
@@ -522,7 +536,7 @@ function join(o) {
   const order = one('order:plan') || [], at = w => order.includes(w.id) ? order.indexOf(w.id) : 999, subj = {}; ids('subj').forEach(k => subj[k] = one('subj:' + k));
   const seen = new Set(), events = all('ev').filter(e => !e.gid || (!seen.has(e.gid) && seen.add(e.gid)));
   return clean({units:one('set:units'), goal:one('set:goal'), rest:one('set:rest'), study:one('set:study'), plan:all('plan').sort((a, b) => at(a) - at(b)), log:all('log'), body:all('body'), active:one('active:now') || null, events, goals:all('goal'),
-    pilot:{first:one('set:first'), subj, miles:ids('mile'), flights:all('fly')}, google:{...(one('set:google') || {}), at:S.google.at, gone:ids('gone')}, backupAt:S.backupAt});
+    pilot:{first:one('set:first'), subj, miles:ids('mile'), flights:all('fly')}, google:{...(one('set:google') || {}), at:S.google.at, gone:ids('gone')}, school:one('set:school'), backupAt:S.backupAt});
 }
 const enc = k => k.replace(/[%.#$\/\[\]]/g, c => '%' + c.charCodeAt(0).toString(16).padStart(2, '0')), dec = k => { try { return decodeURIComponent(k); } catch (e) { return ''; } };
 // Hold incoming changes while you are in the middle of typing.
@@ -632,7 +646,7 @@ function goalPage() {
   <button class="text-btn danger" data-a="cut-goal" style="margin-top:24px">Delete this goal</button>`;
 }
 function suggestions() {
-  const T = dayKey(), P = S.pilot.subj, out = [], ahead = S.events.filter(e => e.d >= T && !e.done), has = (k, n) => ahead.some(e => e.kind === k && e.d <= addDays(T, n));
+  const T = dayKey(), P = S.pilot.subj, out = [], ahead = everything().filter(e => e.d >= T && !e.done), has = (k, n) => ahead.some(e => e.kind === k && e.d <= addDays(T, n));
   const ex = Object.keys(SUBJ).filter(k => P[k].status !== 'pass' && P[k].exam >= T).sort((a, b) => P[a].exam < P[b].exam ? -1 : 1)[0];
   if (ex) { const left = topicsLeft(ex).length, booked = ahead.filter(e => e.kind === 'study' && e.subj === ex && e.d < P[ex].exam).length; if (gap(P[ex].exam) <= 30 && left > booked) out.push([`${SUBJ[ex][0]} exam ${inDays(P[ex].exam)}. ${left} topics left, ${booked} study ${booked === 1 ? 'session' : 'sessions'} booked.`, 'Plan more study', 'tab', 'calendar']); }
   if (!out.length && studyQueue().length && !has('study', 7)) out.push(['No study planned this week.', 'Plan my study', 'tab', 'calendar']);
@@ -685,19 +699,26 @@ function subject(k) {
 }
 
 /* ---------- Today ---------- */
+function nextBooking() {
+  if (!S.school.id) return '';
+  const now = new Date(), past = b => b.d === dayKey() && b.t && mins(b.t) + b.m <= now.getHours() * 60 + now.getMinutes();
+  const b = S.school.list.filter(b => (b.e || b.d) >= dayKey() && !past(b)).sort(byTime)[0];
+  return `<section class="hero"><p class="small">Next flight school booking</p>${b ? `<p class="big">${b.d <= dayKey() ? 'Today' : gap(b.d) === 1 ? 'Tomorrow' : dstr(noon(b.d), {day:'numeric', month:'short'})}<span>${b.t}</span></p><p>${gap(b.d) > 1 ? dstr(noon(b.d), {weekday:'long'}) + '. ' : ''}${esc(b.title)}${b.where ? '. ' + esc(b.where) : ''}</p>` : '<p>Nothing booked yet.</p>'}</section>`;
+}
 function today() {
   if (ui.goal && S.goals.some(g => g.id === ui.goal)) return goalPage();
   const T = dayKey(), ios = /iPhone|iPad/.test(navigator.userAgent), app = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
-  const soon = S.events.filter(e => (e.e || e.d) >= T && e.d <= addDays(T, 7)), next = soon.filter(e => !(e.kind === 'study' && onDay(e, T))).sort(byTime).slice(0, 3);
+  const soon = everything().filter(e => (e.e || e.d) >= T && e.d <= addDays(T, 7)), next = soon.filter(e => !(e.kind === 'study' && onDay(e, T))).sort(byTime).slice(0, 3);
   const st = S.events.filter(e => e.kind === 'study' && onDay(e, T)).sort(byTime), q = studyQueue()[0], ni = nextUp(), nx = S.plan[ni];
   const did = S.log.filter(l => dayKey(new Date(l.date)) === T), ex = Object.keys(SUBJ).filter(k => S.pilot.subj[k].status !== 'pass' && S.pilot.subj[k].exam >= T).sort((a, b) => S.pilot.subj[a].exam < S.pilot.subj[b].exam ? -1 : 1)[0];
   const since = S.log.filter(l => l.date > S.backupAt).length;
   const hour = new Date().getHours();
   return `<header class="top"><h1>${hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening'}</h1><p>${dstr(Date.now(), {weekday:'long', day:'numeric', month:'long'})}</p></header>
+  ${nextBooking()}
   ${ios && !app ? '<div class="note"><p><b>Add this to your home screen first.</b></p><p>Tap Share, then Add to Home Screen. Anything you log here in the browser will not move across.</p></div>' : ''}
   ${suggestions().map(([t, b, a, to]) => `<div class="tip"><p>${esc(t)}</p><button class="text-btn" data-a="${a}" data-t="${to}">${b}</button></div>`).join('')}
   ${weekHero()}
-  <h2>Coming up</h2>${next.length ? `<ul class="list">${next.map(e => `<li><button class="pick" data-a="ev" data-id="${esc(e.id)}"><span><b>${esc(e.title)}</b><span class="muted small">${e.d <= T ? 'Today' : near(e.d)}${e.t ? ' at ' + e.t : ''}</span></span></button></li>`).join('')}</ul>` : '<p class="muted">Nothing in the next 7 days.</p>'}<button class="text-btn" data-a="ev" data-id="">Add an event</button>
+  <h2>Coming up</h2>${next.length ? `<ul class="list">${next.map(e => `<li><button class="pick" ${e.school ? 'data-a="tab" data-t="calendar"' : `data-a="ev" data-id="${esc(e.id)}"`}><span><b>${esc(e.title)}</b><span class="muted small">${e.d <= T ? 'Today' : near(e.d)}${e.t ? ' at ' + e.t : ''}</span></span></button></li>`).join('')}</ul>` : '<p class="muted">Nothing in the next 7 days.</p>'}<button class="text-btn" data-a="ev" data-id="">Add an event</button>
   <h2>Study</h2>${st.length ? `<ul class="list">${st.map(calItem).join('')}</ul>` : q ? `<p>Nothing planned today. Next topic: <b>${SUBJ[q][0]}, ${esc((topicsLeft(q)[0] || 'practice questions').toLowerCase())}</b>.</p><button class="line-btn" data-a="study-today">Study this today</button>` : '<p>All your exams are passed.</p>'}
   ${ex ? `<p class="small" style="margin-top:12px">${SUBJ[ex][0]} exam ${inDays(S.pilot.subj[ex].exam)}.</p>` : ''}
   <h2>Workout</h2>${S.active ? `<p>${esc(S.active.name)} is still open.</p><button class="main-btn" data-a="sub" data-t="train">Carry on workout</button>` : did.length ? `<p class="done-txt">Done: ${esc(did.map(l => l.name).join(', '))}</p>` : nx ? `<div class="row next"><span class="plate" style="background:var(--${colorOf(ni)})"></span><div><h3>${esc(nx.name)}</h3><span class="muted small">${S.log.filter(l => l.date >= weekStart()).length} of ${S.goal} done this week</span></div></div><button class="main-btn" data-a="start" data-id="${esc(nx.id)}">Start workout</button>` : '<button class="line-btn" data-a="add-workout">Add a workout</button>'}
@@ -803,6 +824,7 @@ function settings() {
   <label class="field">Weight in<select data-p="units">${opt('kg', S.units, 'Kilos (kg)')}${opt('lb', S.units, 'Pounds (lb)')}</select></label>
   <label class="field">Rest timer<select data-p="rest">${[[0,'Off'],[30,'30 seconds'],[60,'1 minute'],[90,'1 minute 30'],[120,'2 minutes'],[180,'3 minutes']].map(([v, t]) => opt(v, S.rest, t)).join('')}</select></label>
   ${googleBox()}
+  <h2>Flight school</h2>${S.school.id ? `<p>${S.school.list.length} upcoming ${S.school.list.length === 1 ? 'booking' : 'bookings'}.</p><button class="text-btn danger" data-a="cut-school">Remove</button>` : `<p>Show your bookings here. Add the school's link to Google Calendar first.</p><form id="school-form"><label class="field">Calendar ID<input name="sid" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Ends in calendar.google.com"></label><button class="line-btn">Save</button></form>`}
   ${cloudBox()}
   <h2>Back up</h2><p>${C.uid ? 'Your info is on this device and in your live sync. A backup is a spare copy.' : 'Your data is kept on this device only. Save a copy to Files now and then.'}</p>
   <p class="muted small">${S.backupAt ? 'Last backup: ' + dstr(S.backupAt) : 'No backup yet.'}</p>
@@ -906,8 +928,9 @@ const ACT = {
   async 'cut-ev'() { const g = S.events.find(e => e.id === ui.ev).gid; if (await ask(g ? 'Delete this event? It goes from Google Calendar too.' : 'Delete this event?', 'Delete event')) { drop(e => e.id === ui.ev); ui.ev = null; changed(); render(true); } },
   'plan-study': planStudy,
   sync() { sync(); },
+  'cut-school'() { S.school = {id:'', list:[]}; save(); render(); },
   async 'cloud-out'() { if (await ask('Stop live sync on this device? Your info stays here, but it stops updating.', 'Stop live sync')) { cloudOut(); render(true); } },
-  async unlink() { if (await ask('Disconnect Google? Events that came from Google leave this app. Your Google Calendar stays the same.', 'Disconnect')) { localStorage.removeItem(TK); S.events = S.events.filter(e => !e.google); S.google = {id:'', who:'', at:0, gone:[]}; save(); render(); } },
+  async unlink() { if (await ask('Disconnect Google? Events that came from Google leave this app. Your Google Calendar stays the same.', 'Disconnect')) { localStorage.removeItem(TK); S.events = S.events.filter(e => !e.google); S.google = {id:'', who:'', at:0, gone:[]}; S.school.list = []; save(); render(); } },
   lesson() { ui.tab = 'calendar'; ui.ev = 'new'; render(true); $('#ev-form').kind.value = 'fly'; syncKind(); },
   goal(d) { ui.goal = d.id; render(true); },
   'add-goal'() { const g = {id:uid(), name:'', by:'', steps:[]}; S.goals.push(g); ui.goal = g.id; save(); render(true); $('[data-p=goal-name]').focus(); },
@@ -997,6 +1020,7 @@ document.addEventListener('submit', e => { e.preventDefault(); const f = e.targe
   if (f.id === 'step-form') { const t = f.elements.t.value.trim(); if (!t) return; S.goals.find(g => g.id === ui.goal).steps.push({id:uid(), t, done:false}); save(); render(); $('#step-form input').focus(); return; }
   if (f.id === 'cfg-form') { const v = f.elements.cfg.value, k = v.match(/AIza[\w-]{30,}/), db = v.match(/https:\/\/[\w.-]+\.(?:firebasedatabase\.app|firebaseio\.com)/); if (!k || !db) return toast(k ? 'The databaseURL is missing. Make the database first, then copy the config again.' : 'That is not the Firebase config. Copy the whole block.'); C.key = k[0]; C.db = db[0]; cloudSave(); render(); return toast('Saved. Now sign in.'); }
   if (f.id === 'cloud-form') { cloudIn(f.elements.mail.value.trim(), f.elements.pass.value); return; }
+  if (f.id === 'school-form') { const id = schoolId(f.elements.sid.value.trim()); if (!id) return toast('That is not a Calendar ID. It ends in calendar.google.com.'); S.school.id = id; save(); f.reset(); render(); toast('Saved.'); if (S.google.id) sync(); return; }
   if (f.id === 'g-form') { const id = f.elements.cid.value.trim(); if (!/^[\w-]+\.apps\.googleusercontent\.com$/.test(id)) return toast('That is not a Client ID. It ends in apps.googleusercontent.com.'); S.google.id = id; save(); render(); return toast('Saved. Now sign in.'); }
   if (f.id === 'fly-form') {
     const h = f.elements.h.value.trim(), c = h.match(/^(\d+):([0-5]?\d)$/), m = c ? +c[1] * 60 + +c[2] : /^\d+([.,]\d+)?$/.test(h) ? Math.round(num(h) * 60) : 0, d = isDay(f.elements.d.value);
