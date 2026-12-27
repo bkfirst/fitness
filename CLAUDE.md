@@ -42,6 +42,7 @@ One web app for planning day-to-day life. Hosted free on GitHub Pages at https:/
 2. AI helper, last. It needs an Anthropic API key, which must stay on a small server (for example a Cloudflare Worker), never in this repo. It should suggest what to study and plan around my events.
 3. Phone notifications for study and rest alerts, later. Use a Cloudflare Worker to send web push, free only (check the limits first). Not a paid Firebase plan.
    - Use the same Worker to keep Google Calendar connected, so there is no hourly Reconnect. It keeps each person's long-lasting Google refresh token and hands out fresh passes. The token and the Google client secret stay on the Worker, never in this repo.
+   - Also have the Worker read the Private Radar schedule link directly, so bookings and cancellations show without Google's delay (up to a day) or a Reconnect. The link is private: it stays with the Worker and the person's own data, never in this repo.
 4. Idea only: let family and others use the app. Each signs in with their own Google account and keeps their own data, without using up this database's free tier. Option to look at first: a hidden app folder in each person's Google Drive. Google has to verify the app before strangers can use Calendar or Drive sign-in without a warning.
 
 ## Testing

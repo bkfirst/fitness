@@ -125,6 +125,17 @@ button.set-row{width:100%;text-align:left;border-radius:0;padding:0}
 .group .set-more input{width:100%;margin-top:6px;min-height:44px}
 .group .week-pick{padding-bottom:12px;margin:0}
 .center{text-align:center}
+.dash{min-height:84px}
+.next h3{font-size:22px;margin:4px 0 2px}
+.next p{margin:0}
+.lesson{display:flex;justify-content:space-between;gap:12px;background:var(--surface);border-radius:12px;padding:10px 16px;margin-bottom:8px;font-size:14px}
+.lesson b{font-weight:600;white-space:nowrap}
+.lesson span{text-align:right;overflow-wrap:anywhere;min-width:0}
+.lesson.flown b{white-space:normal;min-width:0}
+.lesson.flown span{flex:none}
+.dash>svg{flex:none}
+.dash .value{font-weight:600;white-space:nowrap}
+#app>.lesson:last-of-type{margin-bottom:8px}
 .radar{border-top:1px solid var(--line)}
 .radar:first-child{border-top:0}
 .eye{flex:none;display:grid;place-items:center;width:44px;height:44px;color:var(--link);background:none}
@@ -363,12 +374,15 @@ const SUBJ = {
 };
 const STAT = {todo:'Not started', study:'Studying', pass:'Passed'};
 const FLY = {dual:'With instructor', solo:'Solo, local', xc:'Solo, cross-country', sim:'Simulator'};
+// The standard EASA PPL(A) flying exercises. A school's own lessons are kept in your data, never here.
+const EXER = {'1':['1 to 3','Aeroplane, checks and first flight'], '4':['4','Effects of controls'], '5':['5','Taxiing'], '6':['6','Straight and level'], '7':['7','Climbing'], '8':['8','Descending'], '9':['9','Turning'], '10':['10','Slow flight and stalling'], '11':['11','Spin avoidance'], '12':['12','Take-off and climb'], '13':['13','Circuit, approach and landing'], '14':['14','First solo'], '15':['15','Advanced turning'], '16':['16','Forced landings without power'], '17':['17','Precautionary landing'], '18a':['18a','Navigation'], '18b':['18b','Low level and poor visibility'], '18c':['18c','Radio navigation'], '19a':['19','Basic instrument flying'], sxc:['Solo','Solo cross-country'], qxc:['Solo','270 km cross-country, 2 full stops'], test:['Test','Skill test']};
+const exName = k => (/^\d/.test(EXER[k][0]) ? EXER[k][0] + '. ' : '') + EXER[k][1];
 const MILES = {med:'Medical certificate', solo:'First solo', long:'Long solo: 270 km, landing at 2 other airfields', test:'Skill test'};
 const KIND = {event:'Event', study:'Study', fly:'Flying lesson'};
 const UNIT = {weight:'reps', reps:'reps', secs:'sec', mins:'min'};
 const PLATES = ['red','blue','yellow','green'];
 const KEY = 'fitness-tracker';
-const VERSION = 23; // keep the same as CACHE in sw.js
+const VERSION = 24; // keep the same as CACHE in sw.js
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -388,7 +402,8 @@ function life(d) {
   const P = d.pilot || {}, subj = {};
   for (const k in SUBJ) { const x = (P.subj || {})[k] || {status:'todo'}; subj[k] = {status:STAT[x.status] ? x.status : 'todo', exam:isDay(x.exam), passed:isDay(x.passed), score:x.score == null ? null : int(x.score, 0, 100, null), topics:(x.topics || []).filter(t => SUBJ[k][1].includes(t))}; }
   return {
-    pilot:{first:isDay(P.first), subj, miles:Object.keys(MILES).filter(m => (P.miles || []).includes(m)),
+    pilot:{first:isDay(P.first), subj, miles:Object.keys(MILES).filter(m => (P.miles || []).includes(m)), ex:Object.keys(EXER).filter(k => (P.ex || []).includes(k)),
+      lessons:(P.lessons || []).filter(l => isDay(l.d)).map(l => ({id:String(l.id || uid()).slice(0, 60), d:l.d, name:String(l.name || 'Lesson').slice(0, 80), ex:(l.ex || []).map(String).filter(k => EXER[k])})),
       flights:(P.flights || []).filter(f => isDay(f.d) && num(f.m)).map(f => ({id:String(f.id || uid()), d:f.d, kind:FLY[f.kind] ? f.kind : 'dual', m:int(f.m, 1, 60000, 60), note:String(f.note || '').slice(0, 80)})).sort((a, b) => a.d < b.d ? -1 : 1)},
     events:(d.events || []).filter(e => isDay(e.d)).map(e => ({id:String(e.id || uid()), title:String(e.title || 'Event').slice(0, 200), d:e.d, e:isDay(e.e) > e.d ? e.e : '', t:isTime(e.t), m:int(e.m, 5, 1440, 60), kind:KIND[e.kind] ? e.kind : 'event', subj:SUBJ[e.subj] ? e.subj : '', topic:String(e.topic || '').slice(0, 80), auto:!!e.auto, done:!!e.done, gid:/^[\w-]+$/.test(e.gid || '') ? e.gid : '', dirty:+e.dirty || 0, google:!!e.google, free:!!e.free})),
     goals:(d.goals || []).map(g => ({id:String(g.id || uid()), name:String(g.name || 'Goal').slice(0, 80), by:isDay(g.by), steps:(g.steps || []).map(x => ({id:String(x.id || uid()), t:String(x.t || '').slice(0, 120), done:!!x.done}))})),
@@ -441,7 +456,7 @@ const LABEL = {today:'Today', fitness:'Fitness', pilot:'Pilot', calendar:'Calend
 const svg = d => `<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
 
 // Symbols used in place of words. Drawn for this app.
-const PATHS = {plus:'M12 5v14M5 12h14', minus:'M5 12h14', left:'M15 5l-7 7 7 7', down:'M6 9l6 6 6-6', more:'M5 12h.01M12 12h.01M19 12h.01', play:'M8 5.500v13l10.500-6.500z',
+const PATHS = {plus:'M12 5v14M5 12h14', minus:'M5 12h14', left:'M15 5l-7 7 7 7', right:'M9 5l7 7-7 7', down:'M6 9l6 6 6-6', more:'M5 12h.01M12 12h.01M19 12h.01', play:'M8 5.500v13l10.500-6.500z',
   clipboard:'M9 4h6v3H9zM9 5H6v16h12V5h-3M9 12h6M9 16h6', search:'M11 4a7 7 0 100 14 7 7 0 000-14M20 20l-4-4', trash:'M4 7h16M10 4h4M6 7l1 13h10l1-13M10 11v5M14 11v5',
   dumbbell:'M3 12h2m14 0h2M7 6v12M17 6v12M7 12h10', book:'M12 6c-2-1.500-5-1.800-8-1v14c3-.800 6-.500 8 1 2-1.500 5-1.800 8-1V5c-3-.800-6-.500-8 1zM12 6v14',
   plane:'M12 3c1 0 1.500 1.500 1.500 3v3.500L21 14v2l-7.500-2v4l2 1.500V21L12 20l-3.500 1v-1.500l2-1.500v-4L3 16v-2l7.500-4.500V6c0-1.500.500-3 1.500-3z', calendar:'M5 6h14v14H5zM5 10h14M9 3v4M15 3v4',
@@ -778,7 +793,7 @@ C.key = C.key || CLOUD.key; C.db = C.db || CLOUD.db;
 if (CLOUD.key) { C.key = CLOUD.key; C.db = CLOUD.db; }
 let R = null, es = null, esAt = 0, idTok = '', idExp = 0, pushT, pushing = false, recT, openT, cloudBad = '', lastKey = 0;
 function cloudSave() { try { localStorage.setItem(CK, JSON.stringify(C)); } catch (e) {} }
-const PIECES = /^(set|order|plan|log|body|active|ev|goal|subj|mile|fly|gone|sess|day|off):/;
+const PIECES = /^(set|order|plan|log|body|active|ev|goal|subj|mile|fly|gone|sess|day|off|ex|les):/;
 // Split all the info into small pieces, so two devices can change different things at once.
 function flat(from) {
   const d = clean(JSON.parse(JSON.stringify(from))), o = {}, put = (k, v) => { o[k] = JSON.stringify(v); };
@@ -787,6 +802,7 @@ function flat(from) {
   put('order:plan', d.plan.map(w => w.id)); d.plan.forEach(w => put('plan:' + w.id, w)); d.log.forEach(l => put('log:' + l.id, l)); d.body.forEach(b => put('body:' + b.d, b));
   if (d.active) put('active:now', d.active);
   d.events.forEach(e => put('ev:' + e.id, e)); d.goals.forEach(g => put('goal:' + g.id, g)); d.pilot.flights.forEach(f => put('fly:' + f.id, f)); d.pilot.miles.forEach(m => put('mile:' + m, 1));
+  d.pilot.ex.forEach(k => put('ex:' + k, 1)); d.pilot.lessons.forEach(l => put('les:' + l.id, l));
   d.sessions.forEach(x => put('sess:' + x.id, x)); d.days.forEach(x => put('day:' + x.d, x)); for (const k in d.pilot.subj) put('subj:' + k, d.pilot.subj[k]); d.google.gone.forEach(g => put('gone:' + g, 1));
   return o;
 }
@@ -795,7 +811,7 @@ function join(o) {
   const order = one('order:plan') || [], at = w => order.includes(w.id) ? order.indexOf(w.id) : 999, subj = {}; ids('subj').forEach(k => subj[k] = one('subj:' + k));
   const seen = new Set(), events = all('ev').filter(e => !e.gid || (!seen.has(e.gid) && seen.add(e.gid)));
   return clean({units:one('set:units'), goal:one('set:goal'), rest:one('set:rest'), study:{...one('set:study'), off:ids('off').map(Number)}, plan:all('plan').sort((a, b) => at(a) - at(b)), log:all('log'), body:all('body'), active:one('active:now') || null, events, goals:all('goal'), sessions:all('sess'), days:all('day'),
-    pilot:{first:one('set:first'), subj, miles:ids('mile'), flights:all('fly')}, google:{...(one('set:google') || {}), at:S.google.at, gone:ids('gone')}, school:one('set:school'), backupAt:S.backupAt});
+    pilot:{first:one('set:first'), subj, miles:ids('mile'), flights:all('fly'), ex:ids('ex'), lessons:all('les')}, google:{...(one('set:google') || {}), at:S.google.at, gone:ids('gone')}, school:one('set:school'), backupAt:S.backupAt});
 }
 const enc = k => k.replace(/[%.#$\/\[\]]/g, c => '%' + c.charCodeAt(0).toString(16).padStart(2, '0')), dec = k => { try { return decodeURIComponent(k); } catch (e) { return ''; } };
 // Hold incoming changes while you are in the middle of typing.
@@ -892,8 +908,6 @@ function goalPage() {
   <button class="text-btn danger" data-a="cut-goal" style="margin-top:24px">Delete this goal</button>`;
 }
 /* ---------- Pilot ---------- */
-const PTABS = [['exams', 'Exams'], ['hours', 'Hours'], ['log', 'Log']];
-const pilotTab = () => PTABS.some(t => t[0] === ui.ptab) ? ui.ptab : 'exams';
 const passed = () => Object.values(S.pilot.subj).filter(x => x.status === 'pass').length;
 function deadline() { // 18 months from the end of the month of the first exam (FCL.025)
   if (!S.pilot.first) return ''; const [y, m] = S.pilot.first.split('-').map(Number); return dayKey(new Date(y, m + 18, 0, 12)); }
@@ -909,22 +923,48 @@ function pilot() {
   const last = Object.values(P.subj).map(x => x.passed), full = passed() === 9 && last.every(Boolean) ? last.sort()[8] : '';
   const group = (st, t) => { const ks = Object.keys(SUBJ).filter(k => P.subj[k].status === st); return ks.length ? `<h2>${t}</h2><ul class="list">${ks.map(k => { const x = P.subj[k], n = SUBJ[k][1].length;
     return `<li><button class="pick" data-a="subj" data-id="${k}"><i class="dot">${ic('book')}</i><span><b>${SUBJ[k][0]}</b><span class="muted small">${st === 'pass' ? 'Passed' + (x.score != null ? ' with ' + x.score + '%' : '') : `${x.topics.length} of ${n} topics` + (x.exam ? '. Exam ' + inDays(x.exam) : '')}</span>${st === 'pass' ? '' : `<i class="prog" style="--w:${x.topics.length / n * 100}%"></i>`}</span></button></li>`; }).join('')}</ul>` : ''; };
-  const tab = pilotTab(), seg = `<div class="seg three">${PTABS.map(([k, t]) => `<button data-a="ptab" data-t="${k}" ${tab === k ? 'aria-current="page"' : ''}>${t}</button>`).join('')}</div>`;
-  if (tab === 'log') return '<h1>Pilot</h1>' + seg + studyLog();
-  if (tab === 'exams') return `<h1>Pilot</h1>${seg}${route()}
+  const head = t => `<button class="icon-btn" data-back aria-label="Back" data-a="pp" data-id="">${ic("left")}</button><h1>${t}</h1>`;
+  if (ui.pp === 'study') return head('Study') + studyLog();
+  // An exercise is done if you ticked it, or a lesson you flew covered it.
+  const flown = new Set(P.lessons.flatMap(l => l.ex)), done = k => flown.has(k) || P.ex.includes(k), todo = Object.keys(EXER).filter(k => !done(k));
+  if (ui.pp === 'lessons') {
+    const past = [...P.lessons].sort((a, b) => b.d < a.d ? -1 : b.d > a.d ? 1 : b.id < a.id ? -1 : 1), ticked = P.ex.filter(k => !flown.has(k));
+    return `${head('Lessons')}<p class="muted small">Standard EASA exercises, not your school's own list.</p>
+  <h2>To do</h2>${todo.length ? todo.map(k => check('ex', k, exName(k), false)).join('') : '<p class="muted">All done.</p>'}
+  ${ticked.length ? `<h2>Ticked off</h2>${ticked.map(k => check('ex', k, exName(k), true)).join('')}` : ''}
+  ${past.length ? `<h2>Flown</h2>${past.map(l => `<div class="lesson flown"><b>${esc(l.name)}</b><span class="muted small">${dstr(noon(l.d), {day:'numeric', month:'short'})}</span></div>`).join('')}` : ''}`;
+  }
+  if (ui.pp === 'steps') return `${head('Big steps')}${Object.entries(MILES).map(([k, t]) => check('mile', k, t, P.miles.includes(k))).join('')}
+  <p class="muted small">A planner, not your official logbook.</p>`;
+  if (ui.pp === 'exams') return `${head('Theory exams')}${route()}
   ${group('study', 'Studying now')}${group('todo', 'Still to do')}${group('pass', 'Passed')}
   <h2>Exam deadline</h2>
   ${passed() < 9 ? `<p>${end ? `Pass all 9 by <b>${dstr(noon(end), {day:'numeric', month:'long', year:'numeric'})}</b>.` : 'Add the date of your first exam to see your deadline.'}</p>` : full ? `<p>Your passes count until about <b>${dstr(new Date(+full.slice(0, 4) + 2, full.slice(5, 7) - 1, +full.slice(8), 12), {day:'numeric', month:'long', year:'numeric'})}</b>. Get your licence issued before then.</p>` : '<p>Add your pass dates to see how long they count for.</p>'}
   <label class="field">First exam you sat<input type="date" data-p="first" value="${P.first}"></label>
   <p class="muted small">18 months from the end of that month. Check with your school.</p>`;
-  return `<h1>Pilot</h1>${seg}<h2>Flight hours</h2><div class="card">${meter('Total', sum('dual', 'solo', 'xc') + Math.min(300, sum('sim')), 45)}${meter('With instructor', sum('dual'), 25)}${meter('Solo', sum('solo', 'xc'), 10)}${meter('Solo cross-country', sum('xc'), 5)}
+  if (ui.pp === 'flying') return `${head('Flying')}<div class="card">${meter('Total', sum('dual', 'solo', 'xc') + Math.min(300, sum('sim')), 45)}${meter('With instructor', sum('dual'), 25)}${meter('Solo', sum('solo', 'xc'), 10)}${meter('Solo cross-country', sum('xc'), 5)}
   <p class="muted small">EASA minimums. Up to 5 simulator hours count.</p></div>
   <h2>Add hours</h2><form id="fly-form" class="card"><label class="field">Type<select name="kind">${Object.entries(FLY).map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select></label>
   <div class="two field"><label>Day<input type="date" name="d" required value="${dayKey()}"></label><label>Hours<input name="h" inputmode="text" placeholder="1:15" autocomplete="off"></label></div>
   <label class="field">Note<input name="note" maxlength="80" placeholder="Optional"></label><button class="main-btn">Add hours</button></form>
-  ${P.flights.length ? `<details><summary>See all entries</summary><ul class="list" style="padding:0">${[...P.flights].reverse().map(f => `<li class="item"><span><b>${hrs(f.m)} ${FLY[f.kind].toLowerCase()}</b><span class="muted small">${dstr(noon(f.d), {day:'numeric', month:'short', year:'numeric'})}${f.note ? '. ' + esc(f.note) : ''}</span></span><button class="text-btn small danger" data-a="cut-fly" data-id="${esc(f.id)}">Delete</button></li>`).join('')}</ul></details>` : ''}
-  <h2>Big steps</h2>${Object.entries(MILES).map(([k, t]) => check('mile', k, t, P.miles.includes(k))).join('')}
-  <p class="muted small">A planner, not your official logbook.</p>`;
+  ${P.flights.length ? `<details><summary>See all entries</summary><ul class="list" style="padding:0">${[...P.flights].reverse().map(f => `<li class="item"><span><b>${hrs(f.m)} ${FLY[f.kind].toLowerCase()}</b><span class="muted small">${dstr(noon(f.d), {day:'numeric', month:'short', year:'numeric'})}${f.note ? '. ' + esc(f.note) : ''}</span></span><button class="text-btn small danger" data-a="cut-fly" data-id="${esc(f.id)}">Delete</button></li>`).join('')}</ul></details>` : ''}`;
+  const T = dayKey(), until = addDays(T, 27), lessons = S.school.list.filter(e => (e.e || e.d) >= T && e.d <= until).sort(byTime), [first, ...later] = lessons;   // official bookings only
+  // Without a live Google pass the bookings cannot refresh, so say so: they may have changed.
+  const stale = S.school.id && !token() ? `<button class="tile" data-a="google">${ic('sync')}Reconnect to update lessons</button>` : '';
+  const when = e => (e.d <= T ? 'Today' : near(e.d)) + (e.t ? ', ' + e.t : '');
+  const flights = stale + (!S.school.id ? `<button class="tile" data-a="tab" data-t="settings">${ic('plane')}Add your Private Radar link</button>` : first ? `<section class="ex routine next"><p class="muted small meta">${ic('plane', 16)}Next flying lesson</p><h3>${when(first)}</h3><p class="muted">${esc(first.title)}</p></section>${later.map(e => `<div class="lesson"><b>${when(e)}</b><span class="muted small">${esc(e.title)}</span></div>`).join('')}`
+    : `<p class="tile quiet">${ic('plane')}No lessons in the next 4 weeks</p>`);
+  const exam = Object.values(P.subj).filter(x => x.status !== 'pass' && x.exam >= T).map(x => x.exam).sort()[0];
+  const week = S.sessions.filter(x => x.date >= weekStart()).reduce((a, x) => a + x.mins, 0), next = Object.entries(MILES).find(([k]) => !P.miles.includes(k));
+  const hours = sum('dual', 'solo', 'xc') + Math.min(300, sum('sim')), days = streak();
+  const card = (id, icon, title, value, sub, pct) => `<button class="tile two-line dash" data-a="pp" data-id="${id}">${ic(icon)}<span class="grow"><b>${title}</b><span class="muted small">${sub}</span>${pct == null ? '' : `<i class="prog" style="--w:${Math.min(100, pct)}%"></i>`}</span><span class="value">${value}</span>${ic('right', 16)}</button>`;
+  return `<h1>Pilot</h1>
+  ${flights}
+  ${card('exams', 'book', 'Theory exams', `${passed()} of 9`, passed() === 9 ? 'All passed' : exam ? 'Next exam ' + inDays(exam) : end ? 'Pass all by ' + dstr(noon(end)) : 'Add your exam dates', passed() / .09)}
+  ${card('lessons', 'list', 'Lessons', `${Object.keys(EXER).length - todo.length} of ${Object.keys(EXER).length}`, todo.length ? 'Next: ' + EXER[todo[0]][1] : 'All done', (Object.keys(EXER).length - todo.length) / Object.keys(EXER).length * 100)}
+  ${card('flying', 'plane', 'Flying', `${hrs(hours)} of 45`, 'Hours logged', hours / 27)}
+  ${card('study', 'clock', 'Study', long(week).trim() || '0 min', `This week. ${days} day streak`)}
+  ${card('steps', 'flag', 'Big steps', `${P.miles.length} of ${Object.keys(MILES).length}`, next ? 'Next: ' + next[1] : 'All done')}`;
 }
 const check = (a, id, t, on) => `<button class="check" data-a="${a}" data-id="${esc(id)}" aria-pressed="${on}"><i>${svg('M5 12.500l4.500 4.500L19 7')}</i><span>${esc(t)}</span></button>`;
 function subject(k) {
@@ -1027,7 +1067,7 @@ function focusPage() {
 }
 function studyLog() {
   const week = S.sessions.filter(x => x.date >= weekStart()).reduce((a, x) => a + x.mins, 0);
-  return `<h2>Study log</h2>${stats([['This week', long(week).trim() || '0 min'], ['Streak', streak() + (streak() === 1 ? ' day' : ' days')]])}
+  return `${stats([['This week', long(week).trim() || '0 min'], ['Streak', streak() + (streak() === 1 ? ' day' : ' days')]])}
   ${S.sessions.length ? `<ul class="list">${[...S.sessions].reverse().slice(0, 10).map(x => `<li class="item"><span><b>${esc((SUBJ[x.subj] || ['Study'])[0])}</b><span class="muted small">${dstr(x.date)}. ${x.mins} min${x.q ? '. ' + (x.q - x.wrong) + ' of ' + x.q + ' right' : ''}. ${esc(x.topic)}</span>${x.note ? `<span class="muted small bullets">${esc(x.note)}</span>` : ''}</span><button class="text-btn small danger" data-a="cut-sess" data-id="${esc(x.id)}">Delete</button></li>`).join('')}</ul>` : '<p class="muted">Finished study sessions show up here.</p>'}`;
 }
 
@@ -1207,7 +1247,7 @@ const WIDE = matchMedia('(min-width:900px) and (pointer:fine)');
 const SIDE = ['Workout', 'Goals', 'Back up your data', 'Exam deadline', 'Flight hours', 'Big steps', 'Plan my study', 'Body weight'];
 function widen() {
   const app = $('#app'), settings = ui.tab === 'settings';
-  const form = !!(ui.focus || ui.ev || ui.goal || ui.subj || ui.edit || (ui.tab === 'fitness' && (ui.view || ui.pick || ui.ex || (ui.sub === 'train' && S.active))));
+  const form = !!(ui.focus || ui.ev || ui.goal || ui.pp || ui.subj || ui.edit || (ui.tab === 'fitness' && (ui.view || ui.pick || ui.ex || (ui.sub === 'train' && S.active))));
   app.dataset.tab = ui.tab; app.className = form ? 'form' : '';
   if (!WIDE.matches || form) return;
   const el = (tag, cls) => Object.assign(document.createElement(tag), {className:cls});
@@ -1224,7 +1264,13 @@ function widen() {
   app.append(cols);
 }
 WIDE.addEventListener('change', () => { if (!typing()) render(); });
+// Each screen remembers how far down you were, so Back returns you there.
+const places = {};
+let shown = '';
+const screenKey = () => [ui.tab, ui.tab === 'fitness' ? ui.sub : ui.tab === 'calendar' ? calView() : '', ui.pp, ui.subj, ui.view, ui.ex, ui.edit, ui.pick, ui.ev, ui.goal, ui.focus].map(x => x || '').join('|');
 function render(top) {
+  if (shown) places[shown] = scrollY;
+  shown = screenKey();
   const shut = locked(); document.body.classList.toggle('locked', shut);
   if (shut) { $('#app').innerHTML = gate(); $('#app').className = ''; $('#tabs').innerHTML = ''; if (top) scrollTo(0, 0); return; }
   if (ui.focus && !F) ui.focus = false;
@@ -1232,23 +1278,24 @@ function render(top) {
   $('#tabs').innerHTML = Object.keys(LABEL).map(t => `<button data-a="tab" data-t="${t}" ${t === ui.tab ? 'aria-current="page"' : ''}>${svg(ICON[t])}${t === 'fitness' && S.active ? 'Workout' : LABEL[t]}</button>`).join('');
   widen();
   syncKind();
-  if (top) { scrollTo(0, 0); $('#app').focus({preventScroll:true}); }
+  if (top) { $('#app').focus({preventScroll:true}); scrollTo(0, ui.back && places[shown] || 0); }
+  ui.back = false;
 }
 
 /* ---------- Swiping between pages, on touch screens ---------- */
 // Swipe left for the next page, right for the one before. Fitness steps through its four parts, Calendar through month and list.
 // Over the month grid it changes month instead. From the left edge it goes back.
-const PAGES = [['today'], ['fitness', 'train'], ['fitness', 'history'], ['fitness', 'exercises'], ['fitness', 'progress'], ['pilot', 'exams'], ['pilot', 'hours'], ['pilot', 'log'], ['calendar', 'month'], ['calendar', 'list'], ['settings']];
+const PAGES = [['today'], ['fitness', 'train'], ['fitness', 'history'], ['fitness', 'exercises'], ['fitness', 'progress'], ['pilot'], ['calendar', 'month'], ['calendar', 'list'], ['settings']];
 const slide = (el, step) => { if (!el) return; el.classList.remove('from-l', 'from-r'); void el.offsetWidth; el.classList.add(step > 0 ? 'from-r' : 'from-l'); };
 // The Back or Cancel button on screen, if there is one. A part filled event is not thrown away.
 const backButton = () => $('#ev-form')?.dataset.typed ? null : $('#app [data-back]');
 function swipe(step) {
   if (ui.ev || ui.focus || locked()) return; // a part filled event is never thrown away by a swipe
-  if (ui.goal || ui.subj || ui.edit || ui.view || ui.pick || ui.ex) { if (step > 0) return; if (ui.pick) ui.pick = null; else if (ui.view) ui.view = null; else if (ui.ex) ui.ex = null; else ui.goal = ui.subj = ui.edit = null; } // swipe right goes back
+  if (ui.goal || ui.pp || ui.subj || ui.edit || ui.view || ui.pick || ui.ex) { if (step > 0) return; ui.back = true; if (ui.pick) ui.pick = null; else if (ui.view) ui.view = null; else if (ui.ex) ui.ex = null; else if (ui.subj) ui.subj = null; else ui.pp = ui.goal = ui.edit = null; } // swipe right goes back
   else {
-    const part = ui.tab === 'calendar' ? calView() : ui.tab === 'pilot' ? pilotTab() : ui.sub;
+    const part = ui.tab === 'calendar' ? calView() : ui.sub;
     const at = PAGES.findIndex(p => p[0] === ui.tab && (!p[1] || p[1] === part)), to = PAGES[at + step]; if (!to) return;
-    ui.tab = to[0]; if (to[0] === 'calendar') localStorage.setItem(CALV, to[1]); else if (to[0] === 'pilot') ui.ptab = to[1]; else if (to[1]) ui.sub = to[1];
+    ui.tab = to[0]; if (to[0] === 'calendar') localStorage.setItem(CALV, to[1]); else if (to[1]) ui.sub = to[1];
   }
   render(true);
   slide($('#app'), step);
@@ -1329,7 +1376,7 @@ function addExercise(name, type) {
 }
 const W = () => S.plan.find(w => w.id === ui.edit);
 const ACT = {
-  tab(d) { rec?.abort(); ui.focus = false; ui.tab = d.t; ui.edit = ui.subj = ui.ev = ui.goal = ui.view = ui.pick = ui.ex = null; if (d.t === 'fitness') ui.sub = 'train'; render(true); },
+  tab(d) { rec?.abort(); ui.focus = false; ui.tab = d.t; ui.edit = ui.pp = ui.subj = ui.ev = ui.goal = ui.view = ui.pick = ui.ex = null; if (d.t === 'fitness') ui.sub = 'train'; render(true); },
   sub(d) { ui.tab = 'fitness'; ui.sub = d.t; ui.edit = ui.view = ui.pick = ui.ex = null; ui.more = 20; render(true); },
   subj(d) { ui.subj = d.id || null; render(true); },
   'cal-view'(d) { localStorage.setItem(CALV, d.t); render(true); },
@@ -1357,6 +1404,7 @@ const ACT = {
     if (x && SUBJ[e.subj][1].includes(e.topic)) { x.topics = x.topics.filter(t => t !== e.topic); if (e.done) x.topics.push(e.topic); }
     changed(); render(); if (e.done) toast('Nice. Topic ticked off.'); },
   topic(d) { const x = S.pilot.subj[ui.subj]; x.topics = x.topics.includes(d.id) ? x.topics.filter(t => t !== d.id) : [...x.topics, d.id]; save(); render(); },
+  ex(d) { const P = S.pilot; P.ex = P.ex.includes(d.id) ? P.ex.filter(k => k !== d.id) : [...P.ex, d.id]; save(); render(); },
   mile(d) { const P = S.pilot; P.miles = P.miles.includes(d.id) ? P.miles.filter(m => m !== d.id) : [...P.miles, d.id]; save(); render(); },
   async 'cut-fly'(d) { if (await ask('Delete these hours?', 'Delete')) { S.pilot.flights = S.pilot.flights.filter(f => f.id !== d.id); save(); render(); } },
   start(d) {
@@ -1373,7 +1421,7 @@ const ACT = {
   exercise(d) { ui.ex = d.id || null; ui.view = null; ui.metric = 'top'; if (S.active && d.id) ui.sub = 'train'; render(true); },
   metric(d) { ui.metric = d.t; render(); },
   bars(d) { ui.bars = d.t; render(); },
-  ptab(d) { ui.ptab = d.t; render(true); },
+  pp(d) { ui.pp = d.id || null; render(true); },
   more() { ui.more += 20; render(); },
   day(d) { const k = dayKey(); S.days = S.days.filter(x => x.d !== k); if (d.id) S.days.push({d:k, p:d.id}); save(); render(); },
   dictate,
@@ -1418,7 +1466,7 @@ const ACT = {
   backup, restore() { $('#file').click(); },
   async wipe() { if (await ask((C.uid ? 'Delete everything in this app from ALL your devices?' : 'Delete everything in this app from this device?') + ' That means workouts, calendar, goals and pilot data. Google Calendar is not touched. You cannot undo this.', 'Delete everything')) { localStorage.removeItem(TK); F = null; keepFocus(); S = fresh(); restEnd = 0; tickRest(); save(); ui = {tab:'today', sub:'train', edit:null, subj:null, ev:null, goal:null, ex:null, view:null, pick:null, metric:'top', more:20}; render(true); } }
 };
-document.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b) ACT[b.dataset.a](b.dataset, b); });
+document.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b) { ui.back = b.hasAttribute('data-back'); ACT[b.dataset.a](b.dataset, b); } });
 document.addEventListener('input', e => {
   lastKey = Date.now();
   const t = e.target, d = t.dataset;
