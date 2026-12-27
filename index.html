@@ -382,7 +382,7 @@ const KIND = {event:'Event', study:'Study', fly:'Flying lesson'};
 const UNIT = {weight:'reps', reps:'reps', secs:'sec', mins:'min'};
 const PLATES = ['red','blue','yellow','green'];
 const KEY = 'fitness-tracker';
-const VERSION = 24; // keep the same as CACHE in sw.js
+const VERSION = 25; // keep the same as CACHE in sw.js
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -450,7 +450,7 @@ function ask(msg, ok) {
 }
 
 /* ---------- Screens ---------- */
-let ui = {tab:'today', sub:'train', edit:null, subj:null, ev:null, goal:null, ex:null, view:null, pick:null, metric:'top', more:20, loaded:false};
+let ui = {tab:'today', sub:'train', edit:null, subj:null, ev:null, ex:null, view:null, pick:null, metric:'top', more:20, loaded:false};
 const ICON = {today:'M12 8a4 4 0 100 8 4 4 0 000-8M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.400 1.400M17.600 17.600L19 19M19 5l-1.400 1.400M6.400 17.600L5 19', fitness:'M3 12h2m14 0h2M7 6v12M17 6v12M7 12h10', pilot:'M12 3c1 0 1.500 1.500 1.500 3v3.500L21 14v2l-7.500-2v4l2 1.500V21L12 20l-3.500 1v-1.500l2-1.500v-4L3 16v-2l7.500-4.500V6c0-1.500.500-3 1.500-3z', calendar:'M5 6h14v14H5zM5 10h14M9 3v4M15 3v4', settings:'M4 7h9m5 0h2M4 17h2m5 0h9M15.500 4.500v5M8.500 14.500v5'};
 const LABEL = {today:'Today', fitness:'Fitness', pilot:'Pilot', calendar:'Calendar', settings:'Settings'};
 const svg = d => `<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
@@ -628,7 +628,6 @@ function monthGrid() {
 }
 function calendar() {
   if (ui.ev) return eventForm();
-  if (ui.goal && S.goals.some(g => g.id === ui.goal)) return goalPage();
   const T = dayKey(), up = everything().filter(e => (e.e || e.d) >= T).sort(byTime), days = [...new Set(up.map(e => e.d < T ? T : e.d))].sort();
   const old = S.events.filter(e => (e.e || e.d) < T).sort(byTime).reverse().slice(0, 30);
   const sel = (p, list) => list.map(([v, t]) => `<option value="${v}" ${v == S.study[p] ? 'selected' : ''}>${t}</option>`).join('');
@@ -641,7 +640,6 @@ function calendar() {
   <label class="set-row">${ic('clock')}<span class="grow">Start</span><input type="time" data-p="study-t" value="${S.study.t}"></label>
   <label class="set-row">${ic('target')}<span class="grow">Length</span><select data-p="study-m">${sel('m', [[30,'30 min'],[45,'45 min'],[60,'1 hour'],[90,'1 hr 30'],[120,'2 hours']])}</select></label></div>
   <button class="main-btn" data-a="plan-study">${S.events.some(e => e.auto && !e.done && e.d >= T) ? 'Plan again' : 'Plan my study'}</button>
-  <h2>Goals</h2><button class="tile" data-a="add-goal">${ic('plus')}New goal</button>${S.goals.length ? `<ul class="list">${S.goals.map(g => { const n = g.steps.find(x => !x.done), done = g.steps.filter(x => x.done).length; return `<li class="item"><button class="open" data-a="goal" data-id="${esc(g.id)}"><b>${esc(g.name || 'New goal')}</b><span class="muted small">${n ? 'Next: ' + esc(n.t) : g.steps.length ? 'All steps done' : 'Add your first step'}${g.by ? '. Due ' + (gap(g.by) < 0 ? dstr(noon(g.by)) : inDays(g.by)) : ''}</span></button><span class="muted small">${g.steps.length ? done + ' of ' + g.steps.length : ''}</span></li>`; }).join('')}</ul>` : ''}
   ${v === 'list' && old.length ? `<details style="margin-top:24px"><summary>Past events</summary><ul class="list" style="padding:0">${old.map(e => `<li class="muted small" style="padding-top:10px">${dstr(noon(e.d))}</li>` + calItem(e)).join('')}</ul></details>` : ''}`;
 }
 function eventForm() {
@@ -896,17 +894,6 @@ function cloudOut() { if (es) es.close(); es = R = null; idTok = ''; clearTimeou
 function cloudText() { if (cloudBad) return cloudBad; const n = C.linked ? unsent().length : 0; if (navigator.onLine === false || !es || es.readyState !== 1) return n ? 'Not connected. Your changes are safe here and will send later.' : 'Connecting.'; return n ? 'Sending your changes.' : 'Up to date.'; }
 function cloudNote() { const n = $('#cloud-t'); if (n) n.textContent = cloudText(); }
 
-/* ---------- Goals ---------- */
-function goalPage() {
-  const g = S.goals.find(g => g.id === ui.goal);
-  return `<button class="icon-btn" data-back aria-label="Back" data-a="tab" data-t="calendar">${ic("left")}</button><h1>Goal</h1>
-  <label class="field">Name<input data-p="goal-name" maxlength="80" value="${esc(g.name)}" placeholder="For example, save for a trip"></label>
-  <label class="field">Finish by<input type="date" data-p="goal-by" value="${g.by}"></label>
-  <h2>Steps</h2>${g.steps.length ? '<p class="muted small">Tick each step when it is done.</p>' : '<p>Break it into small steps.</p>'}
-  ${g.steps.map(x => `<div class="item" style="padding:0">${check('step', x.id, x.t, x.done)}<button class="text-btn small danger" data-a="cut-step" data-id="${esc(x.id)}" aria-label="Remove ${esc(x.t)}">Remove</button></div>`).join('')}
-  <form id="step-form" class="row" style="flex-wrap:nowrap;margin-top:14px"><input name="t" maxlength="120" aria-label="New step" placeholder="New step"><button class="line-btn">Add</button></form>
-  <button class="text-btn danger" data-a="cut-goal" style="margin-top:24px">Delete this goal</button>`;
-}
 /* ---------- Pilot ---------- */
 const passed = () => Object.values(S.pilot.subj).filter(x => x.status === 'pass').length;
 function deadline() { // 18 months from the end of the month of the first exam (FCL.025)
@@ -1244,10 +1231,10 @@ function settings() {
 }
 /* ---------- Wide screens: sort each page into panels. Phones are left as they are. ---------- */
 const WIDE = matchMedia('(min-width:900px) and (pointer:fine)');
-const SIDE = ['Workout', 'Goals', 'Back up your data', 'Exam deadline', 'Flight hours', 'Big steps', 'Plan my study', 'Body weight'];
+const SIDE = ['Workout', 'Back up your data', 'Exam deadline', 'Flight hours', 'Big steps', 'Plan my study', 'Body weight'];
 function widen() {
   const app = $('#app'), settings = ui.tab === 'settings';
-  const form = !!(ui.focus || ui.ev || ui.goal || ui.pp || ui.subj || ui.edit || (ui.tab === 'fitness' && (ui.view || ui.pick || ui.ex || (ui.sub === 'train' && S.active))));
+  const form = !!(ui.focus || ui.ev || ui.pp || ui.subj || ui.edit || (ui.tab === 'fitness' && (ui.view || ui.pick || ui.ex || (ui.sub === 'train' && S.active))));
   app.dataset.tab = ui.tab; app.className = form ? 'form' : '';
   if (!WIDE.matches || form) return;
   const el = (tag, cls) => Object.assign(document.createElement(tag), {className:cls});
@@ -1267,7 +1254,7 @@ WIDE.addEventListener('change', () => { if (!typing()) render(); });
 // Each screen remembers how far down you were, so Back returns you there.
 const places = {};
 let shown = '';
-const screenKey = () => [ui.tab, ui.tab === 'fitness' ? ui.sub : ui.tab === 'calendar' ? calView() : '', ui.pp, ui.subj, ui.view, ui.ex, ui.edit, ui.pick, ui.ev, ui.goal, ui.focus].map(x => x || '').join('|');
+const screenKey = () => [ui.tab, ui.tab === 'fitness' ? ui.sub : ui.tab === 'calendar' ? calView() : '', ui.pp, ui.subj, ui.view, ui.ex, ui.edit, ui.pick, ui.ev, ui.focus].map(x => x || '').join('|');
 function render(top) {
   if (shown) places[shown] = scrollY;
   shown = screenKey();
@@ -1291,7 +1278,7 @@ const slide = (el, step) => { if (!el) return; el.classList.remove('from-l', 'fr
 const backButton = () => $('#ev-form')?.dataset.typed ? null : $('#app [data-back]');
 function swipe(step) {
   if (ui.ev || ui.focus || locked()) return; // a part filled event is never thrown away by a swipe
-  if (ui.goal || ui.pp || ui.subj || ui.edit || ui.view || ui.pick || ui.ex) { if (step > 0) return; ui.back = true; if (ui.pick) ui.pick = null; else if (ui.view) ui.view = null; else if (ui.ex) ui.ex = null; else if (ui.subj) ui.subj = null; else ui.pp = ui.goal = ui.edit = null; } // swipe right goes back
+  if (ui.pp || ui.subj || ui.edit || ui.view || ui.pick || ui.ex) { if (step > 0) return; ui.back = true; if (ui.pick) ui.pick = null; else if (ui.view) ui.view = null; else if (ui.ex) ui.ex = null; else if (ui.subj) ui.subj = null; else ui.pp = ui.edit = null; } // swipe right goes back
   else {
     const part = ui.tab === 'calendar' ? calView() : ui.sub;
     const at = PAGES.findIndex(p => p[0] === ui.tab && (!p[1] || p[1] === part)), to = PAGES[at + step]; if (!to) return;
@@ -1376,7 +1363,7 @@ function addExercise(name, type) {
 }
 const W = () => S.plan.find(w => w.id === ui.edit);
 const ACT = {
-  tab(d) { rec?.abort(); ui.focus = false; ui.tab = d.t; ui.edit = ui.pp = ui.subj = ui.ev = ui.goal = ui.view = ui.pick = ui.ex = null; if (d.t === 'fitness') ui.sub = 'train'; render(true); },
+  tab(d) { rec?.abort(); ui.focus = false; ui.tab = d.t; ui.edit = ui.pp = ui.subj = ui.ev = ui.view = ui.pick = ui.ex = null; if (d.t === 'fitness') ui.sub = 'train'; render(true); },
   sub(d) { ui.tab = 'fitness'; ui.sub = d.t; ui.edit = ui.view = ui.pick = ui.ex = null; ui.more = 20; render(true); },
   subj(d) { ui.subj = d.id || null; render(true); },
   'cal-view'(d) { localStorage.setItem(CALV, d.t); render(true); },
@@ -1392,11 +1379,6 @@ const ACT = {
   async 'cloud-out'() { if (await ask('Sign out on this device? Your info stays here, but it stops updating.', 'Sign out')) { cloudOut(); localStorage.removeItem(TK); render(true); } },
   async unlink() { if (await ask('Disconnect Google? Events that came from Google leave this app. Your Google Calendar stays the same.', 'Disconnect')) { localStorage.removeItem(TK); S.events = S.events.filter(e => !e.google); S.google = {id:'', who:'', at:0, gone:[]}; S.school.list = []; save(); render(); } },
   lesson() { ui.tab = 'calendar'; ui.ev = 'new'; render(true); $('#ev-form').kind.value = 'fly'; syncKind(); },
-  goal(d) { ui.tab = 'calendar'; ui.goal = d.id; render(true); },
-  'add-goal'() { const g = {id:uid(), name:'', by:'', steps:[]}; S.goals.push(g); ui.tab = 'calendar'; ui.goal = g.id; save(); render(true); $('[data-p=goal-name]').focus(); },
-  async 'cut-goal'() { if (await ask('Delete this goal and its steps?', 'Delete goal')) { S.goals = S.goals.filter(g => g.id !== ui.goal); ui.goal = null; save(); render(true); } },
-  step(d) { const x = S.goals.find(g => g.id === ui.goal).steps.find(x => x.id === d.id); x.done = !x.done; save(); render(); },
-  'cut-step'(d) { const g = S.goals.find(g => g.id === ui.goal); g.steps = g.steps.filter(x => x.id !== d.id); save(); render(); },
   'study-today'() { const k = studyQueue()[0], tp = topicsLeft(k)[0], later = tp && S.events.filter(e => e.kind === 'study' && !e.done && e.subj === k && e.topic === tp && e.d > dayKey()).sort(byTime)[0];
     if (later) Object.assign(later, {d:dayKey(), t:'', auto:false, dirty:stamp()}); // already planned: bring it forward
     else S.events.push({id:uid(), title:SUBJ[k][0], d:dayKey(), e:'', t:'', m:S.study.m, kind:'study', subj:k, topic:topicsLeft(k)[0] || 'Practice questions', auto:false, done:false}); changed(); render(); },
@@ -1464,7 +1446,7 @@ const ACT = {
   async 'cut-log'(d) { if (await ask('Delete this past workout?', 'Delete')) { S.log = S.log.filter(l => l.id !== d.id); ui.view = null; save(); render(true); } },
   'cut-body'() { S.body.pop(); save(); render(); },
   backup, restore() { $('#file').click(); },
-  async wipe() { if (await ask((C.uid ? 'Delete everything in this app from ALL your devices?' : 'Delete everything in this app from this device?') + ' That means workouts, calendar, goals and pilot data. Google Calendar is not touched. You cannot undo this.', 'Delete everything')) { localStorage.removeItem(TK); F = null; keepFocus(); S = fresh(); restEnd = 0; tickRest(); save(); ui = {tab:'today', sub:'train', edit:null, subj:null, ev:null, goal:null, ex:null, view:null, pick:null, metric:'top', more:20}; render(true); } }
+  async wipe() { if (await ask((C.uid ? 'Delete everything in this app from ALL your devices?' : 'Delete everything in this app from this device?') + ' That means workouts, calendar and pilot data. Google Calendar is not touched. You cannot undo this.', 'Delete everything')) { localStorage.removeItem(TK); F = null; keepFocus(); S = fresh(); restEnd = 0; tickRest(); save(); ui = {tab:'today', sub:'train', edit:null, subj:null, ev:null, ex:null, view:null, pick:null, metric:'top', more:20}; render(true); } }
 };
 document.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b) { ui.back = b.hasAttribute('data-back'); ACT[b.dataset.a](b.dataset, b); } });
 document.addEventListener('input', e => {
@@ -1472,7 +1454,6 @@ document.addEventListener('input', e => {
   const t = e.target, d = t.dataset;
   if (d.find !== undefined) { const q = t.value.trim().toLowerCase(), rows = [...document.querySelectorAll('#app li[data-name]')]; rows.forEach(r => r.hidden = !r.dataset.name.includes(q)); const n = $('#new-ex'); if (n) n.hidden = !q || rows.some(r => r.dataset.name === q); }
   if (d.f && S.active) { S.active.ex[d.i].sets[d.j][d.f] = d.f === 'w' ? toKg(t.value) : num(t.value); save(); $('#live').innerHTML = liveStats(); }
-  if (d.p === 'goal-name') { S.goals.find(g => g.id === ui.goal).name = t.value; save(); }
   if (d.p === 'wname') { W().name = t.value; save(); }
   if (d.p === 'name') { W().ex[d.i].name = t.value; save(); }
 });
@@ -1486,7 +1467,6 @@ document.addEventListener('change', e => {
   if (p === 'type') { W().ex[d.i].type = t.value; save(); render(); }
   if (p === 'sets' || p === 'target') { const x = W().ex[d.i]; x[p] = int(t.value, 1, p === 'sets' ? 20 : 999, x[p]); t.value = x[p]; save(); }
   if (p === 'ev-kind') syncKind();
-  if (p === 'goal-by') { S.goals.find(g => g.id === ui.goal).by = isDay(t.value); save(); }
   if (p === 'first') { S.pilot.first = isDay(t.value); save(); render(); }
   if (p === 'study-n' || p === 'study-m') { S.study[p.slice(6)] = +t.value; save(); }
   if (p === 'study-t' && isTime(t.value)) { S.study.t = t.value; save(); }
@@ -1508,7 +1488,6 @@ document.addEventListener('submit', e => { e.preventDefault(); const f = e.targe
     const clash = !study && S.events.some(e => e.auto && !e.done && onDay(ev, e.d) && (!ev.t || ev.e || (mins(ev.t) < mins(e.t) + e.m && mins(ev.t) + ev.m > mins(e.t))));
     return toast(clash ? 'Saved. It clashes with study, so tap Plan again.' : 'Event saved.');
   }
-  if (f.id === 'step-form') { const t = f.elements.t.value.trim(); if (!t) return; S.goals.find(g => g.id === ui.goal).steps.push({id:uid(), t, done:false}); save(); render(); $('#step-form input').focus(); return; }
   if (f.id === 'focus-form') {
     const q = int(f.elements.q.value, 0, 999, 0), k = F.subj, topic = F.topic;
     S.sessions.push({id:uid(), date:Date.now(), subj:k, topic, mins:int(F.mins, 1, 600, 1), q, wrong:int(f.elements.wrong.value, 0, q, 0), note:tidy(f.elements.note.value)});
