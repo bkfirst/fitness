@@ -26,9 +26,9 @@ One web app for planning day-to-day life. Hosted free on GitHub Pages at https:/
 - **Study tracker**: a morning check-in (`S.days`), a focus timer (25, 5, 35 minutes; kept on the device), and a study log (`S.sessions`). Alerts only sound while the app is open. The go-over note has a mic button (browser speech to text) and `tidy()` turns it into bullets with simple rules.
 - **Pilot**: EASA PPL(A). 9 exams with syllabus topics, the 18-month exam deadline, flight hours against the minimums (45 total, 25 dual, 10 solo, 5 solo cross-country), big steps.
 - **Calendar**: month or list view, events, and "Plan my study", which fits study around busy days.
-- **Google Calendar sync**: both ways, from the browser. The token lasts about an hour. Client ID is entered in Settings.
+- **Google Calendar sync**: both ways, from the browser. The token lasts about an hour. The Client ID is built in (`CLOUD.client`); it is public, the secret never goes in. One Google sign-in also signs in to live sync (`cloudGoogle()`).
 - **Flight school bookings**: read-only from a second Google calendar (Private Radar, subscribed by link). The Calendar ID is entered in Settings. Never commit the link or ID.
-- **Live sync**: Firebase Realtime Database over REST, with EventSource for live updates and email/password sign-in. Data is split into small pieces by `flat()`, rebuilt by `join()`, merged in `reconcile()`. Newest change wins.
+- **Live sync**: Firebase Realtime Database over REST, with EventSource for live updates and email/password sign-in (Google only, no passwords in the app). Data is split into small pieces by `flat()`, rebuilt by `join()`, merged in `reconcile()`. Newest change wins.
 - **Backup and restore**: a JSON file, from Settings.
 
 ## How the code works
@@ -38,9 +38,9 @@ One web app for planning day-to-day life. Hosted free on GitHub Pages at https:/
 - Weights are stored in kg, whatever is shown.
 
 ## Not done yet
-1. Forgot-password link on the sign-in screen (for now, reset it in the Firebase console).
-2. Money section. Ask me what I want to track first.
-3. AI helper, last. It needs an Anthropic API key, which must stay on a small server (for example a Cloudflare Worker), never in this repo. It should suggest what to study and plan around my events.
+1. Money section. Ask me what I want to track first.
+2. AI helper, last. It needs an Anthropic API key, which must stay on a small server (for example a Cloudflare Worker), never in this repo. It should suggest what to study and plan around my events.
+3. Phone notifications for study and rest alerts, later. Use a Cloudflare Worker to send web push, free only (check the limits first). Not a paid Firebase plan.
 
 ## Testing
 Run `python3 -m http.server` in this folder and open http://localhost:8000. Check at iPhone width (375px), in light and dark mode, with old saved data, and offline.
