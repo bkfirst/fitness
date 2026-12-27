@@ -21,7 +21,7 @@ One web app for planning day-to-day life. Hosted free on GitHub Pages at https:/
 - `database-rules.json`: privacy rules to paste into Firebase.
 
 ## What is built
-- **Today**: fits one phone screen. The morning question, then study, gym, flying and events in the next 2 weeks. Empty parts are hidden. Planning lives on Calendar.
+- **Today**: a compact dashboard. The morning question, start studying (no calendar event needed, work days get a suggested hour), gym, flying and events in the next 2 weeks, next lesson and hours, airfield weather (MET Norway METAR and TAF), and a practice question of the day (`QUIZ`). Planning lives on Calendar.
 - **Fitness**: modelled on Hevy. Routines (`S.plan`), empty workouts, set types, previous sets, rest timer, history, exercise charts and records, body weight. Old Hevy history was imported once with a script kept outside the repo.
 - **Study tracker**: a morning check-in (`S.days`), a focus timer (25, 5, 35 minutes; kept on the device), and a study log (`S.sessions`). Alerts only sound while the app is open. The go-over note has a mic button (browser speech to text) and `tidy()` turns it into bullets with simple rules.
 - **Pilot**: EASA PPL(A). 9 exams with syllabus topics, the 18-month exam deadline, flight hours against the minimums (45 total, 25 dual, 10 solo, 5 solo cross-country), big steps.

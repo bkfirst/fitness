@@ -194,6 +194,19 @@ textarea{width:100%;background:var(--surface);border:1.5px solid var(--line);bor
 .timer{font-size:84px;line-height:1.1;font-weight:700;text-align:center;font-variant-numeric:tabular-nums;margin:24px 0}
 .tickline{display:flex;gap:10px;align-items:center;margin-bottom:16px}
 .tickline input{width:22px;min-height:22px;margin:0;flex:none}
+.study select{margin:8px 0 6px;background:var(--soft);border-color:transparent;font-weight:600}
+.study .seg{margin-bottom:8px}.study .seg button:not([aria-current]){background:var(--soft)}
+.study>p.row{margin:8px 0 2px}
+.seg.plans button{display:flex;flex-direction:column;align-items:center;gap:2px;border-radius:12px;padding:8px 2px}
+.box{display:block;width:100%;background:var(--surface);border-radius:14px;padding:10px 14px;margin:0 0 10px;text-align:left;box-shadow:var(--shadow)}
+.box>b,summary>b{display:block;font-weight:600}
+.dash-two{margin-bottom:10px;gap:10px}.dash-two .box{margin:0}
+.mini{margin-bottom:5px;font-size:12px;display:flex;flex-wrap:wrap;justify-content:space-between}.mini:last-child{margin:0}
+.mini i{flex:0 0 100%;height:4px;border-radius:2px;background:var(--soft);overflow:hidden}.mini i::before{content:"";display:block;height:100%;width:var(--w);background:var(--act)}
+details.box>summary{padding:0;min-height:44px;list-style:none}details.box>summary::-webkit-details-marker{display:none}
+details.box>p{margin:10px 0 8px}.raw{overflow-wrap:anywhere}
+.tile.answer{background:var(--soft);margin-bottom:8px}.answer.right{outline:2px solid #35b46a}.answer.wrong{outline:2px solid var(--danger)}
+.code{width:92px;min-height:40px;text-align:center;text-transform:uppercase}
 .week-pick{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;margin-bottom:8px}
 .week-pick button{padding:0;background:var(--surface);box-shadow:var(--shadow);font-size:13px;font-weight:600}
 .week-pick button[aria-pressed=true]{background:var(--act);color:var(--on-act)}
@@ -382,7 +395,7 @@ const KIND = {event:'Event', study:'Study', fly:'Flying lesson'};
 const UNIT = {weight:'reps', reps:'reps', secs:'sec', mins:'min'};
 const PLATES = ['red','blue','yellow','green'];
 const KEY = 'fitness-tracker';
-const VERSION = 25; // keep the same as CACHE in sw.js
+const VERSION = 26; // keep the same as CACHE in sw.js
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -396,6 +409,7 @@ const fresh = () => ({units:'kg', goal:3, rest:90, plan:[], log:[], body:[], act
 const cleanEx = x => ({id:String(x.id || uid()), name:String(x.name ?? 'Exercise').slice(0, 80), type:TYPES[x.type] ? x.type : 'reps', sets:int(x.sets, 1, 20, 3), target:int(x.target, 1, 999, 10)});
 const isDay = v => /^\d{4}-\d\d-\d\d$/.test(v) && !isNaN(new Date(v + 'T12:00')) ? v : '';
 const isTime = v => /^([01]\d|2[0-3]):[0-5]\d$/.test(v) ? v : '';
+const icaoCode = v => /^[A-Z]{4}$/.test(String(v || '').toUpperCase()) ? String(v).toUpperCase() : '';
 const schoolId = v => /^[\w.%+-]+@(import|group)\.calendar\.google\.com$/.test(v || '') ? v : '';
 // Calendar and pilot data. Missing parts get filled in, so data from the first version still loads.
 function life(d) {
@@ -403,6 +417,7 @@ function life(d) {
   for (const k in SUBJ) { const x = (P.subj || {})[k] || {status:'todo'}; subj[k] = {status:STAT[x.status] ? x.status : 'todo', exam:isDay(x.exam), passed:isDay(x.passed), score:x.score == null ? null : int(x.score, 0, 100, null), topics:(x.topics || []).filter(t => SUBJ[k][1].includes(t))}; }
   return {
     pilot:{first:isDay(P.first), subj, miles:Object.keys(MILES).filter(m => (P.miles || []).includes(m)), ex:Object.keys(EXER).filter(k => (P.ex || []).includes(k)),
+      icao:icaoCode(P.icao),
       lessons:(P.lessons || []).filter(l => isDay(l.d)).map(l => ({id:String(l.id || uid()).slice(0, 60), d:l.d, name:String(l.name || 'Lesson').slice(0, 80), ex:(l.ex || []).map(String).filter(k => EXER[k])})),
       flights:(P.flights || []).filter(f => isDay(f.d) && num(f.m)).map(f => ({id:String(f.id || uid()), d:f.d, kind:FLY[f.kind] ? f.kind : 'dual', m:int(f.m, 1, 60000, 60), note:String(f.note || '').slice(0, 80)})).sort((a, b) => a.d < b.d ? -1 : 1)},
     events:(d.events || []).filter(e => isDay(e.d)).map(e => ({id:String(e.id || uid()), title:String(e.title || 'Event').slice(0, 200), d:e.d, e:isDay(e.e) > e.d ? e.e : '', t:isTime(e.t), m:int(e.m, 5, 1440, 60), kind:KIND[e.kind] ? e.kind : 'event', subj:SUBJ[e.subj] ? e.subj : '', topic:String(e.topic || '').slice(0, 80), auto:!!e.auto, done:!!e.done, gid:/^[\w-]+$/.test(e.gid || '') ? e.gid : '', dirty:+e.dirty || 0, google:!!e.google, free:!!e.free})),
@@ -791,7 +806,7 @@ C.key = C.key || CLOUD.key; C.db = C.db || CLOUD.db;
 if (CLOUD.key) { C.key = CLOUD.key; C.db = CLOUD.db; }
 let R = null, es = null, esAt = 0, idTok = '', idExp = 0, pushT, pushing = false, recT, openT, cloudBad = '', lastKey = 0;
 function cloudSave() { try { localStorage.setItem(CK, JSON.stringify(C)); } catch (e) {} }
-const PIECES = /^(set|order|plan|log|body|active|ev|goal|subj|mile|fly|gone|sess|day|off|ex|les):/;
+const PIECES = /^(set|order|plan|log|body|active|ev|goal|subj|mile|fly|gone|sess|day|off|ex|les|wx):/;
 // Split all the info into small pieces, so two devices can change different things at once.
 function flat(from) {
   const d = clean(JSON.parse(JSON.stringify(from))), o = {}, put = (k, v) => { o[k] = JSON.stringify(v); };
@@ -800,7 +815,7 @@ function flat(from) {
   put('order:plan', d.plan.map(w => w.id)); d.plan.forEach(w => put('plan:' + w.id, w)); d.log.forEach(l => put('log:' + l.id, l)); d.body.forEach(b => put('body:' + b.d, b));
   if (d.active) put('active:now', d.active);
   d.events.forEach(e => put('ev:' + e.id, e)); d.goals.forEach(g => put('goal:' + g.id, g)); d.pilot.flights.forEach(f => put('fly:' + f.id, f)); d.pilot.miles.forEach(m => put('mile:' + m, 1));
-  d.pilot.ex.forEach(k => put('ex:' + k, 1)); d.pilot.lessons.forEach(l => put('les:' + l.id, l));
+  d.pilot.ex.forEach(k => put('ex:' + k, 1)); d.pilot.lessons.forEach(l => put('les:' + l.id, l)); if (d.pilot.icao) put('wx:' + d.pilot.icao, 1);
   d.sessions.forEach(x => put('sess:' + x.id, x)); d.days.forEach(x => put('day:' + x.d, x)); for (const k in d.pilot.subj) put('subj:' + k, d.pilot.subj[k]); d.google.gone.forEach(g => put('gone:' + g, 1));
   return o;
 }
@@ -809,7 +824,7 @@ function join(o) {
   const order = one('order:plan') || [], at = w => order.includes(w.id) ? order.indexOf(w.id) : 999, subj = {}; ids('subj').forEach(k => subj[k] = one('subj:' + k));
   const seen = new Set(), events = all('ev').filter(e => !e.gid || (!seen.has(e.gid) && seen.add(e.gid)));
   return clean({units:one('set:units'), goal:one('set:goal'), rest:one('set:rest'), study:{...one('set:study'), off:ids('off').map(Number)}, plan:all('plan').sort((a, b) => at(a) - at(b)), log:all('log'), body:all('body'), active:one('active:now') || null, events, goals:all('goal'), sessions:all('sess'), days:all('day'),
-    pilot:{first:one('set:first'), subj, miles:ids('mile'), flights:all('fly'), ex:ids('ex'), lessons:all('les')}, google:{...(one('set:google') || {}), at:S.google.at, gone:ids('gone')}, school:one('set:school'), backupAt:S.backupAt});
+    pilot:{first:one('set:first'), subj, miles:ids('mile'), flights:all('fly'), ex:ids('ex'), lessons:all('les'), icao:ids('wx')[0]}, google:{...(one('set:google') || {}), at:S.google.at, gone:ids('gone')}, school:one('set:school'), backupAt:S.backupAt});
 }
 const enc = k => k.replace(/[%.#$\/\[\]]/g, c => '%' + c.charCodeAt(0).toString(16).padStart(2, '0')), dec = k => { try { return decodeURIComponent(k); } catch (e) { return ''; } };
 // Hold incoming changes while you are in the middle of typing.
@@ -1061,16 +1076,104 @@ function studyLog() {
 /* ---------- Today ---------- */
 // Only what matters today. A part with nothing in it is left out.
 const needPlan = () => !planFor(dayKey()) && !booked(dayKey());
+const LENGTHS = {25:['25 min', [25]], 60:['1 hr', [25, 25]], 120:['2 hr', [25, 25, 25, 25]]};
+const length = () => ui.len || (todayPlan().blocks.length > 1 ? 60 : 25);
+const nextEx = () => { const flown = new Set(S.pilot.lessons.flatMap(l => l.ex)); return Object.keys(EXER).find(k => !flown.has(k) && !S.pilot.ex.includes(k)); };
+const flown = kinds => S.pilot.flights.filter(f => !kinds || kinds.includes(f.kind)).reduce((a, f) => a + f.m, 0);
+// A suggestion, not a booking. Nothing has to be in the calendar to study.
+function suggestion() {
+  const k = dayKey(), end = String((+S.study.t.slice(0, 2) + 1) % 24).padStart(2, '0') + S.study.t.slice(2);
+  if (studied(k)) return studied(k) + ' min done today';
+  if (booked(k)) return 'Flying today. A short session is enough.';
+  if (planFor(k) === 'out') return 'Away tonight. 25 minutes is enough.';
+  return dayOff(k) ? 'Day off. Study when it suits you.' : `Work day. Try ${S.study.t} to ${end}.`;
+}
 function studyCard() {
-  const k = dayKey(), t = nextTopic(), done = studied(k), P = todayPlan();
   if (F) return '<section class="card"><h3>Study timer is on</h3><button class="main-btn" data-a="focus">Back to timer</button></section>';
-  if (!t) return '';
-  const e = S.events.filter(e => e.kind === 'study' && !e.done && e.subj === t.subj && onDay(e, k)).sort(byTime)[0];
-  const at = (e && e.t) || (!booked(k) && !dayOff(k) ? S.study.t : ''), exam = S.pilot.subj[t.subj].exam;
-  return `<section class="ex routine"><div class="row between nowrap"><h3>${esc(SUBJ[t.subj][0])}</h3>${exam >= k ? `<span class="muted small meta" title="Exam">${ic('flag', 16)}${gap(exam)} days</span>` : ''}</div>
-    <p class="muted clamp">${esc(t.topic)}</p>
-    <p class="muted small meta">${ic('clock', 16)}${done ? done + ' min done' : (at ? at + ', ' : '') + P.blocks.join(' + ') + ' min'}</p>${P.notes.filter(n => n !== 'Gym first, then study.').slice(0, 1).map(n => `<p class="small">${n}</p>`).join('')}
-    <button class="main-btn" data-a="focus-start">${ic('play')}${done ? 'Study again' : 'Start studying'}</button></section>`;
+  const t = nextTopic(), subj = ui.subjNow || (t ? t.subj : 'law'), topic = t && t.subj === subj ? t.topic : topicsLeft(subj)[0] || 'Practice questions';
+  const exam = S.pilot.subj[subj].exam, run = streak(), week = S.sessions.filter(x => x.date >= weekStart()).reduce((a, x) => a + x.mins, 0);
+  return `<section class="ex routine study"><p class="muted small meta">${ic('clock', 16)}${suggestion()}</p>
+    <select data-p="study-subj" aria-label="Subject">${Object.entries(SUBJ).map(([k, v]) => `<option value="${k}" ${k === subj ? 'selected' : ''}>${v[0]}</option>`).join('')}</select>
+    <p class="muted clamp">${esc(topic)}</p>
+    <div class="seg three">${Object.entries(LENGTHS).map(([v, [n]]) => `<button data-a="len" data-id="${v}" ${+v === length() ? 'aria-current="true"' : ''}>${n}</button>`).join('')}</div>
+    <button class="main-btn" data-a="focus-start">${ic('play')}Start studying</button>
+    <p class="muted small row between"><span>${run} day streak</span><span>${long(week).trim() || '0 min'} this week</span>${exam >= dayKey() ? `<span>Exam in ${gap(exam)} days</span>` : ''}</p></section>`;
+}
+function pilotCards() {
+  const k = nextEx(), bar = (n, m, of) => `<div class="mini"><span>${n}</span><b>${hrs(m)} of ${of}</b><i style="--w:${Math.min(100, m / of / .6)}%"></i></div>`;
+  return `<div class="two dash-two">
+    <button class="box" data-a="goto" data-id="lessons"><span class="muted small meta">${ic('list', 16)}Next lesson</span><b>${k ? esc(EXER[k][1]) : 'All done'}</b></button>
+    <button class="box" data-a="goto" data-id="flying">${bar('Hours', flown(), 45)}${bar('Solo', flown(['solo', 'xc']), 10)}${bar('Cross-country', flown(['xc']), 5)}</button></div>`;
+}
+/* ---------- Weather: real reports for your airfield, from MET Norway. Kept on the device for 10 minutes. ---------- */
+const WXK = KEY + '-wx';
+let wxBusy = false, wxTry = 0;
+const wxSaved = () => { try { const w = JSON.parse(localStorage.getItem(WXK)); return w && w.id === S.pilot.icao ? w : null; } catch (e) { return null; } };
+async function loadWeather(id) {
+  if (wxBusy || !navigator.onLine || Date.now() - wxTry < 60000) return;
+  wxBusy = true; wxTry = Date.now();
+  try {
+    const last = async kind => { const r = await fetch(`https://api.met.no/weatherapi/tafmetar/1.0/${kind}.txt?icao=${id}`); if (!r.ok) throw Error('busy'); return (await r.text()).split('\n').filter(x => x.trim()).pop() || ''; };
+    const [metar, taf] = await Promise.all([last('metar'), last('taf')]);
+    localStorage.setItem(WXK, JSON.stringify({id, at:Date.now(), metar:metar.replace(/=$/, ''), taf:taf.replace(/=$/, '')}));
+    if (ui.tab === 'today' && !ui.focus && !midTyping()) render();
+  } catch (e) {} finally { wxBusy = false; }
+}
+// The main parts of a report in plain words. The full report is shown under it.
+function plain(m) {
+  const now = m.split(/ (?:TEMPO|BECMG|NOSIG|RMK)\b/)[0], out = [];
+  const w = now.match(/ (\d{3}|VRB)(\d{2,3})(?:G(\d{2,3}))?KT/), v = now.match(/ (\d{4})(?= )/), t = now.match(/ (M?\d\d)\/(M?\d\d)?/), deg = x => +x.replace('M', '-');
+  if (w) out.push(+w[2] ? `Wind ${w[1] === 'VRB' ? 'variable' : w[1] + '°'} ${+w[2]} kt${w[3] ? ', gusts ' + +w[3] : ''}` : 'Calm');
+  if (/ CAVOK/.test(now)) out.push('CAVOK'); else if (v) out.push(v[1] === '9999' ? 'Visibility 10 km or more' : 'Visibility ' + +v[1] + ' m');
+  const c = [...now.matchAll(/ (FEW|SCT|BKN|OVC)(\d{3})(CB|TCU)?/g)].map(x => ({FEW:'Few', SCT:'Scattered', BKN:'Broken', OVC:'Overcast'})[x[1]] + ' ' + +x[2] * 100 + ' ft' + (x[3] ? ' ' + x[3] : ''));
+  if (c.length) out.push(c.join(', '));
+  if (t) out.push(deg(t[1]) + ' °C');
+  const qnh = now.match(/ Q(\d{4})/); if (qnh) out.push('QNH ' + +qnh[1]);
+  return out.join('. ');
+}
+function weatherCard() {
+  const id = S.pilot.icao;
+  if (!id) return `<button class="tile" data-a="tab" data-t="settings">${ic('sun')}Add your airfield for weather</button>`;
+  const w = wxSaved();
+  if (!w || Date.now() - w.at > 600000) setTimeout(() => loadWeather(id), 0);
+  if (!w) return `<p class="tile quiet">${ic('sun')}${navigator.onLine ? 'Getting weather for ' + id : 'No signal for weather'}</p>`;
+  if (!w.metar && !w.taf) return `<button class="tile" data-a="tab" data-t="settings">${ic('sun')}No report for ${id}. Change airfield</button>`;
+  // ddhhmmZ in the report says when it was taken, so an old one is never passed off as current.
+  const z = w.metar.match(/ (\d\d)(\d\d)(\d\d)Z/), now = new Date();
+  let seen = z ? Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), +z[1], +z[2], +z[3]) : 0;
+  if (seen > Date.now() + 3600000) seen = Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, +z[1], +z[2], +z[3]);
+  const old = seen && Date.now() - seen > 5400000;
+  return `<details class="box wx" data-k="wx" ${ui.open?.wx ? 'open' : ''}><summary><span class="muted small meta">${ic('sun', 16)}${id}${seen ? ', ' + new Date(seen).toISOString().slice(11, 16) + 'Z' : ''}${old ? '. Old report' : ''}</span><b>${esc(plain(w.metar) || 'No current report')}</b></summary>
+    <p class="small raw">${esc(w.metar)}</p><p class="small raw">${esc(w.taf)}</p><p class="muted small">Always check an official briefing before you fly.</p></details>`;
+}
+// Original practice questions: [subject, question, right answer, wrong, wrong, why].
+const QUIZ = [
+  ['law', 'Two aircraft are approaching head-on. What should each do?', 'Turn right', 'Turn left', 'Climb', 'Both alter heading to the right.'],
+  ['met', 'What is the ISA temperature at sea level?', '15 °C', '0 °C', '20 °C', 'ISA is 15 °C and 1013.25 hPa at sea level.'],
+  ['pof', 'In a level turn at 60° of bank, what is the load factor?', '2', '1.41', '3', 'Load factor is 1 ÷ cos(bank).'],
+  ['hum', 'After scuba diving with no decompression stops, how long before flying?', '12 hours', '2 hours', '1 hour', '24 hours if decompression stops were needed.'],
+  ['com', 'Which call signals a distress situation?', 'Mayday', 'Pan pan', 'Securité', 'Pan pan is for urgency. Mayday is for distress.'],
+  ['nav', 'You fly 90 kt over the ground. How far in 20 minutes?', '30 NM', '20 NM', '45 NM', '20 minutes is a third of an hour.'],
+  ['agk', 'What does carburettor heat do to engine power?', 'Lowers it a little', 'Raises it a little', 'Nothing', 'Warm air is less dense.'],
+  ['ops', 'Where are wingtip vortices strongest?', 'Heavy, slow, clean aircraft', 'Light, fast aircraft', 'Heavy aircraft with full flap', 'Heavy, slow and clean gives the most.'],
+  ['fpp', 'How does a higher density altitude change the take-off run?', 'Makes it longer', 'Makes it shorter', 'No change', 'Thinner air means less lift and power.'],
+  ['law', 'Which squawk code means radio failure?', '7600', '7500', '7700', '7700 is emergency, 7500 is unlawful interference.'],
+  ['met', 'Which cloud is linked with thunderstorms?', 'Cumulonimbus', 'Cirrostratus', 'Altostratus', 'CB brings thunder, hail and windshear.'],
+  ['pof', 'What happens to stall speed as weight goes up?', 'It goes up', 'It goes down', 'It stays the same', 'More lift is needed, so it stalls faster.'],
+  ['hum', 'Which gas causes hypoxia-like symptoms from a faulty cabin heater?', 'Carbon monoxide', 'Carbon dioxide', 'Nitrogen', 'It binds to blood far more readily than oxygen.'],
+  ['nav', 'One minute of latitude is about how far?', '1 NM', '1 km', '10 NM', 'That is how the nautical mile began.'],
+  ['agk', 'A blocked static port mainly affects which instruments?', 'Altimeter, VSI and airspeed', 'Compass only', 'Attitude indicator', 'All three use static pressure.'],
+  ['com', 'What must you read back?', 'Runway and altimeter setting', 'Wind', 'Traffic information', 'Clearances, runway, settings and squawk are read back.'],
+  ['law', 'At night, what colour is the left wingtip light?', 'Red', 'Green', 'White', 'Red on the left, green on the right.'],
+  ['met', 'Air cooled to its dew point becomes what?', 'Saturated', 'Unstable', 'Drier', 'That is when cloud or fog can form.']
+];
+function quizCard() {
+  const day = Math.floor(noon(dayKey()) / 864e5), [subj, q, right, ...rest] = QUIZ[day % QUIZ.length], why = rest.pop();
+  const opts = [right, ...rest].map((t, i) => ({t, i})), turn = day % 3, order = [...opts.slice(turn), ...opts.slice(0, turn)];
+  let a = null; try { const x = JSON.parse(localStorage.getItem(KEY + '-quiz')); if (x && x.d === dayKey()) a = x.i; } catch (e) {}
+  return `<details class="box" data-k="quiz" ${ui.open?.quiz ? 'open' : ''}><summary><span class="muted small meta">${ic('flag', 16)}Question of the day</span><b>${a == null ? SUBJ[subj][0] : a === 0 ? 'Right' : 'Not quite'}</b></summary>
+    <p>${q}</p>${order.map(o => `<button class="tile answer ${a == null ? '' : o.i === 0 ? 'right' : o.i === a ? 'wrong' : ''}" data-a="answer" data-id="${o.i}" ${a == null ? '' : 'disabled'}>${o.t}</button>`).join('')}
+    ${a == null ? '' : `<p class="small">${why}</p>`}<p class="muted small">Practice question, not from the real exam.</p></details>`;
 }
 function gymRow() {
   const k = dayKey(), card = (title, sub, btn) => `<section class="ex routine"><h3>${title}</h3><p class="muted clamp">${sub}</p>${btn}</section>`;
@@ -1091,8 +1194,8 @@ function today() {
   const ios = /iPhone|iPad/.test(navigator.userAgent), app = navigator.standalone || matchMedia('(display-mode: standalone)').matches, p = planFor(dayKey());
   const head = `<header class="top row between"><div><h1>Today</h1><p>${dstr(Date.now(), {weekday:'long', day:'numeric', month:'long'})}</p></div>${p ? `<button class="icon-btn" data-a="day" data-id="" aria-label="Change plan">${ic('swap')}</button>` : ''}</header>`;
   const note = ios && !app ? '<div class="note"><p class="small">Tap Share, then Add to Home Screen. Anything you log in the browser will not move across.</p></div>' : '';
-  if (needPlan()) return head + note + `<h2>Plans today?</h2>${Object.entries(DAYP).map(([v, n]) => `<button class="tile" data-a="day" data-id="${v}">${ic({gym:'dumbbell', home:'home', out:'moon'}[v])}${n}</button>`).join('')}`;
-  return head + note + studyCard() + gymRow() + ahead();
+  const ask = needPlan() ? `<p class="muted small">Plans today?</p><div class="seg three plans">${Object.entries(DAYP).map(([v, n]) => `<button data-a="day" data-id="${v}">${ic({gym:'dumbbell', home:'home', out:'moon'}[v])}<span>${n}</span></button>`).join('')}</div>` : '';
+  return head + note + ask + studyCard() + gymRow() + ahead() + pilotCards() + weatherCard() + quizCard();
 }
 const elapsed = () => { const s = Math.max(0, Math.floor((Date.now() - S.active.date) / 1000)); return (s >= 3600 ? Math.floor(s / 3600) + ':' + String(Math.floor(s / 60) % 60).padStart(2, '0') : Math.floor(s / 60)) + ':' + String(s % 60).padStart(2, '0'); };
 function liveStats() {
@@ -1222,7 +1325,8 @@ function settings() {
     + line('weight', 'Units', 'units', opt('kg', S.units, 'kg') + opt('lb', S.units, 'lb')))}
   ${group('Workout', line('target', 'Weekly goal', 'goal', [1,2,3,4,5,6,7].map(n => opt(n, S.goal, n)).join(''))
     + line('clock', 'Rest timer', 'rest', [[0,'Off'],[30,'30 sec'],[60,'1 min'],[90,'1 min 30'],[120,'2 min'],[180,'3 min']].map(([v, t]) => opt(v, S.rest, t)).join('')))}
-  ${group('Study', `<div class="set-row">${ic('calendar')}<span class="grow">Days off</span></div><div class="week-pick">${WEEK.map((n, i) => `<button data-a="off" data-id="${i}" aria-label="${n}" aria-pressed="${(S.study.off || []).includes(i)}">${n[0]}</button>`).join('')}</div>`)}
+  ${group('Flying', `<label class="set-row">${ic('sun')}<span class="grow">Airfield code</span><input class="code" data-p="icao" maxlength="4" autocapitalize="characters" autocomplete="off" placeholder="ICAO" value="${esc(S.pilot.icao)}"></label>`)}
+  ${group('Study', line('clock', 'Suggested time', 'study-at', [...new Set(['08:00','13:00','17:00','18:00','19:00','20:00','21:00', S.study.t])].sort().map(x => opt(x, S.study.t, x)).join('')) + `<div class="set-row">${ic('calendar')}<span class="grow">Days off</span></div><div class="week-pick">${WEEK.map((n, i) => `<button data-a="off" data-id="${i}" aria-label="${n}" aria-pressed="${(S.study.off || []).includes(i)}">${n[0]}</button>`).join('')}</div>`)}
   ${group('Data', tap('up', 'Back up', 'data-a="backup"', `<span class="muted small">${S.backupAt ? dstr(S.backupAt) : 'Never'}</span>`)
     + tap('down2', 'Restore', 'data-a="restore"')
     + tap('trash', 'Delete everything', 'data-a="wipe"', '', 'danger'))}
@@ -1255,6 +1359,8 @@ WIDE.addEventListener('change', () => { if (!typing()) render(); });
 const places = {};
 let shown = '';
 const screenKey = () => [ui.tab, ui.tab === 'fitness' ? ui.sub : ui.tab === 'calendar' ? calView() : '', ui.pp, ui.subj, ui.view, ui.ex, ui.edit, ui.pick, ui.ev, ui.focus].map(x => x || '').join('|');
+// Remember which Today panels are open, so a refresh does not snap them shut.
+document.addEventListener('toggle', e => { const k = e.target.dataset?.k; if (k) (ui.open ||= {})[k] = e.target.open; }, true);
 function render(top) {
   if (shown) places[shown] = scrollY;
   shown = screenKey();
@@ -1407,7 +1513,10 @@ const ACT = {
   more() { ui.more += 20; render(); },
   day(d) { const k = dayKey(); S.days = S.days.filter(x => x.d !== k); if (d.id) S.days.push({d:k, p:d.id}); save(); render(); },
   dictate,
-  'focus-start'() { const t = nextTopic(), blocks = todayPlan().blocks; F = {...t, blocks, i:0, rest:false, end:Date.now() + blocks[0] * 60000}; keepFocus();
+  len(d) { ui.len = +d.id; render(); },
+  goto(d) { ui.tab = 'pilot'; ui.pp = d.id; render(true); },
+  answer(d) { localStorage.setItem(KEY + '-quiz', JSON.stringify({d:dayKey(), i:+d.id})); render(); },
+  'focus-start'() { const n = nextTopic(), subj = ui.subjNow || (n ? n.subj : 'law'), t = n && n.subj === subj ? n : {subj, topic:topicsLeft(subj)[0] || 'Practice questions'}, blocks = LENGTHS[length()][1].slice(); F = {...t, blocks, i:0, rest:false, end:Date.now() + blocks[0] * 60000}; keepFocus();
     try { audio = audio || new (window.AudioContext || webkitAudioContext)(); audio.resume(); } catch (e) {}
     try { if (Notification.permission === 'default') Notification.requestPermission(); } catch (e) {}
     ui.focus = true; awake(); render(true); },
@@ -1473,6 +1582,9 @@ document.addEventListener('change', e => {
   if (ui.subj && p && p.startsWith('subj-')) { const x = S.pilot.subj[ui.subj], f = p.slice(5); x[f] = f === 'status' ? t.value : f === 'score' ? int(t.value, 0, 100, null) : isDay(t.value); save(); if (f === 'status') render(); }
   if (p === 'goal' || p === 'rest') { S[p] = +t.value; save(); }
   if (p === 'look') setLook(t.value);
+  if (p === 'study-subj') { ui.subjNow = t.value; render(); }
+  if (p === 'study-at') { S.study.t = isTime(t.value) || '19:00'; save(); }
+  if (p === 'icao') { const v = icaoCode(t.value.trim()); if (t.value.trim() && !v) return toast('Use the 4-letter airfield code.'); S.pilot.icao = v; wxTry = 0; save(); render(); }
   if (p === 'units') { S.units = t.value; save(); }
 });
 document.addEventListener('input', e => { if (e.target.id === 'go-over' && F) { F.note = e.target.value; keepFocus(); } });
