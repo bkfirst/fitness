@@ -125,6 +125,13 @@ button.set-row{width:100%;text-align:left;border-radius:0;padding:0}
 .group .set-more input{width:100%;margin-top:6px;min-height:44px}
 .group .week-pick{padding-bottom:12px;margin:0}
 .center{text-align:center}
+.radar{border-top:1px solid var(--line)}
+.radar:first-child{border-top:0}
+.eye{flex:none;display:grid;place-items:center;width:44px;height:44px;color:var(--link);background:none}
+.help{padding-bottom:12px}
+.help p{margin:0 0 8px}
+.help ol{margin:0 0 8px;padding-left:20px}
+.help li{margin-bottom:6px}
 .group .set-row select,.group .set-row input{width:auto;flex:none;margin:0;background:var(--soft);border:0;min-height:36px;border-radius:8px;padding:4px 10px;font-size:15px}
 .card .group,.card .field{box-shadow:none}
 .card input,.card select{background:var(--soft);border-color:transparent}
@@ -361,7 +368,7 @@ const KIND = {event:'Event', study:'Study', fly:'Flying lesson'};
 const UNIT = {weight:'reps', reps:'reps', secs:'sec', mins:'min'};
 const PLATES = ['red','blue','yellow','green'];
 const KEY = 'fitness-tracker';
-const VERSION = 21; // keep the same as CACHE in sw.js
+const VERSION = 22; // keep the same as CACHE in sw.js
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -439,7 +446,7 @@ const PATHS = {plus:'M12 5v14M5 12h14', minus:'M5 12h14', left:'M15 5l-7 7 7 7',
   dumbbell:'M3 12h2m14 0h2M7 6v12M17 6v12M7 12h10', book:'M12 6c-2-1.500-5-1.800-8-1v14c3-.800 6-.500 8 1 2-1.500 5-1.800 8-1V5c-3-.800-6-.500-8 1zM12 6v14',
   plane:'M12 3c1 0 1.500 1.500 1.500 3v3.500L21 14v2l-7.500-2v4l2 1.500V21L12 20l-3.500 1v-1.500l2-1.500v-4L3 16v-2l7.500-4.500V6c0-1.500.500-3 1.500-3z', calendar:'M5 6h14v14H5zM5 10h14M9 3v4M15 3v4',
   clock:'M12 4a8 8 0 100 16 8 8 0 000-16M12 8v4l3 2', flag:'M6 21V4h11l-2 4 2 4H6', home:'M4 11l8-7 8 7v9h-5v-6H9v6H4z', moon:'M20 14.500A8 8 0 019.500 4a8 8 0 1010.500 10.500z',
-  sun:'M12 8a4 4 0 100 8 4 4 0 000-8M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.400 1.400M17.600 17.600L19 19M19 5l-1.400 1.400M6.400 17.600L5 19', weight:'M6 8h12l2 12H4zM12 8a2.500 2.500 0 100-5 2.500 2.500 0 000 5', target:'M12 4a8 8 0 100 16 8 8 0 000-16M12 9a3 3 0 100 6 3 3 0 000-6', sync:'M20 12a8 8 0 01-14 5.300M4 12a8 8 0 0114-5.300M18 3v4h-4M6 21v-4h4', down2:'M12 4v11M7 11l5 5 5-5M5 20h14', up:'M12 20V9M7 13l5-5 5 5M5 4h14', swap:'M7 8h12l-3-3M17 16H5l3 3', list:'M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01', grid:'M4 5h16v15H4zM4 10h16M4 15h16M9.300 5v15M14.700 5v15'};
+  eye:'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 100 6 3 3 0 000-6', sun:'M12 8a4 4 0 100 8 4 4 0 000-8M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.400 1.400M17.600 17.600L19 19M19 5l-1.400 1.400M6.400 17.600L5 19', weight:'M6 8h12l2 12H4zM12 8a2.500 2.500 0 100-5 2.500 2.500 0 000 5', target:'M12 4a8 8 0 100 16 8 8 0 000-16M12 9a3 3 0 100 6 3 3 0 000-6', sync:'M20 12a8 8 0 01-14 5.300M4 12a8 8 0 0114-5.300M18 3v4h-4M6 21v-4h4', down2:'M12 4v11M7 11l5 5 5-5M5 20h14', up:'M12 20V9M7 13l5-5 5 5M5 4h14', swap:'M7 8h12l-3-3M17 16H5l3 3', list:'M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01', grid:'M4 5h16v15H4zM4 10h16M4 15h16M9.300 5v15M14.700 5v15'};
 const ic = (n, size = 20) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${n === 'more' ? 3 : 2}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${PATHS[n]}"/></svg>`;
 const hero = (label, big, unit, text, done, of) => `<section class="hero"><p class="small">${label}</p><p class="big">${big}<span>${unit}</span></p><p>${text}</p><div class="segs" aria-hidden="true">${Array.from({length:of}, (_, i) => `<i class="${i < done ? 'on' : ''}"></i>`).join('')}</div></section>`;
 function weekHero() {
@@ -539,7 +546,7 @@ const mins = t => +t.slice(0, 2) * 60 + +t.slice(3);
 const long = m => (m >= 60 ? Math.floor(m / 60) + ' hr ' : '') + (m % 60 ? m % 60 + ' min' : '');
 const onDay = (e, k) => e.d <= k && (e.e || e.d) >= k;
 const byTime = (a, b) => (a.d + (a.t || '00:00')) < (b.d + (b.t || '00:00')) ? -1 : 1;
-const calItem = e => e.school ? `<li class="item"><span><b>${esc(e.title)}</b><span class="muted small">${[e.t ? e.t + ', ' + long(e.m).trim() : 'All day', 'Flight school', esc(e.where)].filter(Boolean).join('. ')}</span></span><span></span></li>` : `<li class="item"><button class="open" data-a="ev" data-id="${esc(e.id)}"><b>${esc(e.title)}</b><span class="muted small">${[e.t ? e.t + ', ' + long(e.m).trim() : e.kind === 'study' ? 'Any time' : 'All day', e.e ? 'Until ' + dstr(noon(e.e)) : '', e.kind === 'study' ? esc(e.topic) : ''].filter(Boolean).join('. ')}</span></button>${e.kind === 'study' ? `<button class="tick" data-a="did" data-id="${esc(e.id)}" aria-pressed="${e.done}" aria-label="${esc(e.title)} done">${svg('M5 12.500l4.500 4.500L19 7')}</button>` : '<span></span>'}</li>`;
+const calItem = e => e.school ? `<li class="item"><span><b>${esc(e.title)}</b><span class="muted small">${[e.t ? e.t + ', ' + long(e.m).trim() : 'All day', 'Private Radar', esc(e.where)].filter(Boolean).join('. ')}</span></span><span></span></li>` : `<li class="item"><button class="open" data-a="ev" data-id="${esc(e.id)}"><b>${esc(e.title)}</b><span class="muted small">${[e.t ? e.t + ', ' + long(e.m).trim() : e.kind === 'study' ? 'Any time' : 'All day', e.e ? 'Until ' + dstr(noon(e.e)) : '', e.kind === 'study' ? esc(e.topic) : ''].filter(Boolean).join('. ')}</span></button>${e.kind === 'study' ? `<button class="tick" data-a="did" data-id="${esc(e.id)}" aria-pressed="${e.done}" aria-label="${esc(e.title)} done">${svg('M5 12.500l4.500 4.500L19 7')}</button>` : '<span></span>'}</li>`;
 // Subjects being studied, soonest exam first, each with its next unticked topic.
 function studyQueue() {
   const T = dayKey(), P = S.pilot.subj, ks = Object.keys(SUBJ);
@@ -714,7 +721,7 @@ async function readSchool(D) {
   const id = D.school.id; if (!id) return;
   const base = 'https://www.googleapis.com/calendar/v3/calendars/' + encodeURIComponent(id) + '/events';
   const x = await call('GET', '?' + new URLSearchParams({singleEvents:'true', orderBy:'startTime', maxResults:'250', timeMin:new Date(dayKey() + 'T00:00').toISOString(), timeMax:new Date(addDays(dayKey(), 365) + 'T00:00').toISOString()}), null, base);
-  if (!x.ok) return toast('Google would not open the flight school calendar. Check its ID in Settings.');
+  if (!x.ok) return toast('Google would not open the Private Radar calendar. Check its ID in Settings.');
   if (D.school.id !== id) return;
   D.school.list = (x.j.items || []).map(g => { const n = fromGoogle(g); return n && {id:'s-' + g.id, title:(g.summary || 'Booking').slice(0, 200), d:n.d, e:n.e, t:n.t, m:n.m, where:(g.location || '').slice(0, 120), kind:'fly', school:true}; }).filter(Boolean);
 }
@@ -1155,9 +1162,20 @@ function accountRows() {
   const sync = (on ? `<div class="set-row">${ic('sync')}<span class="grow">${esc(C.mail)}<span class="muted small" id="cloud-t" role="status">${cloudText()}</span></span><button class="text-btn small danger" data-a="cloud-out">Sign out</button></div>` : '')
     + (on && C.google ? '' : `<button class="set-row" data-a="google">${ic('sync')}<span class="grow">Sign in with Google${cloudBad ? `<span class="muted small">${cloudBad}</span>` : ''}</span></button>`);
   const google = S.google.id ? `<div class="set-row">${ic('calendar')}<span class="grow">Google Calendar<span class="muted small">${token() ? 'Connected' : 'Sign-in ran out'}</span></span><button class="text-btn small" data-a="${token() ? 'sync' : 'google'}">${token() ? 'Sync' : 'Reconnect'}</button><button class="text-btn small danger" data-a="unlink">Remove</button></div>` : '';
-  const school = S.school.id ? `<div class="set-row">${ic('plane')}<span class="grow">Flight school<span class="muted small">${S.school.list.length} upcoming</span></span><button class="text-btn small danger" data-a="cut-school">Remove</button></div>`
-    : setup('plane', 'Flight school', `<p class="muted small">Add the school's link to Google Calendar first.</p><form id="school-form"><label class="field">Calendar ID<input name="sid" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Ends in calendar.google.com"></label><button class="main-btn">Save</button></form>`);
-  return sync + google + school;
+  const eye = `<button type="button" class="eye" data-a="radar-help" aria-label="How to find the link" aria-controls="radar-help" aria-expanded="${!!ui.radarHelp}">${ic('eye')}</button>`;
+  const help = `<div id="radar-help" class="help small" ${ui.radarHelp ? '' : 'hidden'}><p>This shows your flying lessons from Private Radar. You do this once, on a computer.</p>
+    <ol><li>In Private Radar, go to Settings, then Schedule, then Schedule synchronization.</li>
+    <li>Turn on Synchronize my schedule with my personal calendar.</li>
+    <li>Copy the schedule link. It is private, so do not share it.</li>
+    <li>Open calendar.google.com. Use the same Google account as this app.</li>
+    <li>Next to Other calendars, tap +, then From URL. Paste the link and tap Add calendar.</li>
+    <li>Open that calendar's settings and find Integrate calendar.</li>
+    <li>Copy the Calendar ID. It ends in calendar.google.com.</li>
+    <li>Paste it here under Set up, then tap Save.</li></ol>
+    <p class="muted">New bookings can take a day to show.</p></div>`;
+  const radar = `<div class="radar">${S.school.id ? `<div class="set-row">${ic('plane')}<span class="grow">Private Radar link<span class="muted small">${S.school.list.length} upcoming</span></span>${eye}<button class="text-btn small danger" data-a="cut-school">Remove</button></div>`
+    : `<details class="set-more"><summary class="set-row">${ic('plane')}<span class="grow">Private Radar link</span>${eye}<span class="muted small">Set up</span></summary><form id="school-form"><label class="field">Calendar ID<input name="sid" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Ends in calendar.google.com"></label><button class="main-btn">Save</button></form></details>`}${help}</div>`;
+  return sync + google + radar;
 }
 // Nothing else is shown until you sign in. A device already signed in to Google Calendar stays open.
 const locked = () => !(C.uid && C.rt) && !S.google.at;
@@ -1321,6 +1339,7 @@ const ACT = {
   'plan-study': planStudy,
   sync() { sync(); },
   google() { signIn(); },
+  'radar-help'(d, b) { ui.radarHelp = !ui.radarHelp; $('#radar-help').hidden = !ui.radarHelp; b.setAttribute('aria-expanded', ui.radarHelp); },
   'cut-school'() { S.school = {id:'', list:[]}; save(); render(); },
   async 'cloud-out'() { if (await ask('Sign out on this device? Your info stays here, but it stops updating.', 'Sign out')) { cloudOut(); localStorage.removeItem(TK); render(true); } },
   async unlink() { if (await ask('Disconnect Google? Events that came from Google leave this app. Your Google Calendar stays the same.', 'Disconnect')) { localStorage.removeItem(TK); S.events = S.events.filter(e => !e.google); S.google = {id:'', who:'', at:0, gone:[]}; S.school.list = []; save(); render(); } },
