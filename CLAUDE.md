@@ -21,14 +21,14 @@ One web app for planning day-to-day life. Hosted free on GitHub Pages at https:/
 - `database-rules.json`: privacy rules to paste into Firebase.
 
 ## What is built
-- **Today**: a compact dashboard. The morning question, start studying (no calendar event needed, work days get a suggested hour), gym, flying and events in the next 2 weeks, next lesson and hours, airfield weather (MET Norway METAR and TAF), and a practice question of the day (`QUIZ`). Planning lives on Calendar.
-- **Fitness**: modelled on Hevy. Routines (`S.plan`), empty workouts, set types, previous sets, rest timer, history, exercise charts and records, body weight. Old Hevy history was imported once with a script kept outside the repo.
-- **Study tracker**: a morning check-in (`S.days`), a focus timer (25, 5, 35 minutes; kept on the device), and a study log (`S.sessions`). Alerts only sound while the app is open. The go-over note has a mic button (browser speech to text) and `tidy()` turns it into bullets with simple rules.
-- **Pilot**: EASA PPL(A). 9 exams with syllabus topics, the 18-month exam deadline, flight hours against the minimums (45 total, 25 dual, 10 solo, 5 solo cross-country), big steps.
+- **Today**: a compact dashboard. The morning question, start studying (no calendar event needed, work days get a suggested hour), gym, flying and events in the next 2 weeks, next lesson and hours, airfield weather (MET Norway METAR and TAF), and a practice question of the day (`QUIZ`). Planning lives on Calendar. The airfield code is entered in Settings. Gym and study streaks show here too.
+- **Fitness**: modelled on Hevy. Routines (`S.plan`), each with its own page and chart. A ready-made push, pull, legs plan (`PPL`), added only when tapped. A routine named "extra day" is suggested after 3 other workouts that week. Empty workouts, set types, previous sets, rest timer, history, exercise charts and records, body weight. A workout sits in front of the app, with a mini bar when put away. Hold to reorder exercises, swipe to remove a set. Gym streak (train again by the 4th day). Old Hevy history was imported once with a script kept outside the repo.
+- **Study tracker**: a morning check-in (`S.days`), a focus timer (25 minutes, 1 hour or 2 hours in 25 minute blocks; kept on the device), a study streak and a study log (`S.sessions`). Alerts only sound while the app is open. The go-over note has a mic button (browser speech to text) and `tidy()` turns it into bullets with simple rules.
+- **Pilot**: EASA PPL(A). A dashboard of next flying lesson, theory exams (9, with syllabus topics and the 18-month deadline), a lesson checklist (standard exercises `EXER`; a school's own lessons stay in your data), flight hours against the minimums (45 total, 25 dual, 10 solo, 5 solo cross-country) and big steps.
 - **Calendar**: month or list view, events, and "Plan my study", which fits study around busy days.
 - **Google Calendar sync**: both ways, from the browser. The token lasts about an hour. The Client ID is built in (`CLOUD.client`); it is public, the secret never goes in. One Google sign-in also signs in to live sync (`cloudGoogle()`).
 - **Flight school bookings**: read-only from a second Google calendar (Private Radar, subscribed by link). The Calendar ID is entered in Settings. Never commit the link or ID.
-- **Live sync**: Firebase Realtime Database over REST, with EventSource for live updates and email/password sign-in (Google only, no passwords in the app). Data is split into small pieces by `flat()`, rebuilt by `join()`, merged in `reconcile()`. Newest change wins.
+- **Live sync**: Firebase Realtime Database over REST, with EventSource for live updates. Sign-in is Google only, with no passwords in the app. Data is split into small pieces by `flat()`, rebuilt by `join()`, merged in `reconcile()`. Newest change wins.
 - **Backup and restore**: a JSON file, from Settings.
 
 ## How the code works
