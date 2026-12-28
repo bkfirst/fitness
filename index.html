@@ -275,8 +275,6 @@ dialog::backdrop{background:#0009}
 dialog p{font-size:18px;margin-bottom:20px}
 dialog .main-btn{margin-bottom:8px}
 dialog .text-btn{width:100%}
-.edit{background:var(--surface);border-radius:22px;box-shadow:var(--shadow);padding:16px;margin-bottom:12px}
-.trio{display:grid;grid-template-columns:1.5fr 1fr 1fr;gap:10px;margin-top:10px}
 .open-r{display:-webkit-box;width:100%;min-height:0;padding:0;background:none;box-shadow:none;text-align:left;font:inherit;color:var(--muted);border:0}
 .routine h3[data-a]{flex:1;cursor:pointer}
 .rchart{position:relative;margin-top:12px}.rchart select{position:absolute;right:0;top:0;width:auto;min-height:36px;background:none;border:0;color:var(--link);font-weight:550;padding:0 4px}
@@ -294,6 +292,8 @@ body.has-mini #rest{bottom:calc(env(safe-area-inset-bottom) + 146px)}body.has-mi
 body.sorting .move-box .sets,body.sorting .move-box>.row:last-child,body.sorting .move-box .icon-btn{display:none}
 body.sorting .move-box{background:var(--surface);border-radius:14px;padding:10px 12px;margin-bottom:8px}
 body.sorting .move-box.lifted{outline:2px solid var(--act);transform:scale(1.02)}
+.log-bar+.field{margin-top:12px}
+.sets .set.plan{grid-template-columns:44px 1fr 1fr}.set.plan .kind{display:grid;place-items:center}
 .swipe{position:relative;overflow:hidden;border-radius:12px;isolation:isolate}
 .swipe>.set{position:relative;z-index:1;transition:transform .2s ease-out}.swipe>.set:not(.did){background:var(--bg)}
 .swipe .del{position:absolute;right:0;top:0;bottom:0;width:82px;padding:0;background:var(--danger);color:#fff;border-radius:12px;font-weight:600;visibility:hidden;transition:visibility .2s}
@@ -426,7 +426,7 @@ const KIND = {event:'Event', study:'Study', fly:'Flying lesson'};
 const UNIT = {weight:'reps', reps:'reps', secs:'sec', mins:'min'};
 const PLATES = ['red','blue','yellow','green'];
 const KEY = 'fitness-tracker';
-const VERSION = 31; // keep the same as CACHE in sw.js
+const VERSION = 32; // keep the same as CACHE in sw.js
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -541,7 +541,7 @@ const PPL = [
 ];
 const hasPPL = () => S.plan.some(w => w.id.startsWith('ppl-'));
 // Drawings for exercises we have one for (see ex/CREDITS.md). Anything else keeps the dumbbell.
-const ART = {'incline bench press (smith machine)':'smith-machine-incline-bench-press', 'bench press (dumbbell)':'db-bench-press', 'seated shoulder press (machine)':'machine-shoulder-press', 'butterfly (pec deck)':'pec-deck', 'lateral raise (dumbbell)':'lateral-raise', 'triceps rope pushdown':'tricep-pushdown', 'triceps pushdown':'tricep-pushdown', 'overhead triceps extension (cable)':'cable-overhead-tricep-extension', 'lat pulldown (cable)':'lat-pulldown', 'seated cable row - v grip (cable)':'seated-cable-row', 'iso-lateral row (machine)':'chest-supported-machine-row', 'rear delt reverse fly (cable)':'cable-reverse-fly', 'ez bar biceps curl':'ez-bar-curl', 'hammer curl (cable)':'cable-hammer-curl', 'squat (barbell)':'squat', 'romanian deadlift (barbell)':'romanian-deadlift', 'leg press (machine)':'leg-press', 'seated leg curl (machine)':'seated-leg-curl', 'leg extension (machine)':'leg-extension', 'standing calf raise (machine)':'machine-calf-raise', 'preacher curl (machine)':'machine-preacher-curl', 'bicep curl (dumbbell)':'bicep-curl', 'lateral raise (cable)':'cable-lateral-raise'};
+const ART = {'incline bench press (dumbbell)':'incline-db-press', 'shoulder press (dumbbell)':'seated-db-press', 'bicep curl (cable)':'cable-curl', 'preacher curl (barbell)':'barbell-preacher-curl', 'incline chest press (machine)':'chest-press-machine', 'iso-lateral chest press (machine)':'chest-press-machine', 'incline bench press (smith machine)':'smith-machine-incline-bench-press', 'bench press (dumbbell)':'db-bench-press', 'seated shoulder press (machine)':'machine-shoulder-press', 'butterfly (pec deck)':'pec-deck', 'lateral raise (dumbbell)':'lateral-raise', 'triceps rope pushdown':'tricep-pushdown', 'triceps pushdown':'tricep-pushdown', 'overhead triceps extension (cable)':'cable-overhead-tricep-extension', 'lat pulldown (cable)':'lat-pulldown', 'seated cable row - v grip (cable)':'seated-cable-row', 'iso-lateral row (machine)':'chest-supported-machine-row', 'rear delt reverse fly (cable)':'cable-reverse-fly', 'ez bar biceps curl':'ez-bar-curl', 'hammer curl (cable)':'cable-hammer-curl', 'squat (barbell)':'squat', 'romanian deadlift (barbell)':'romanian-deadlift', 'leg press (machine)':'leg-press', 'seated leg curl (machine)':'seated-leg-curl', 'leg extension (machine)':'leg-extension', 'standing calf raise (machine)':'machine-calf-raise', 'preacher curl (machine)':'machine-preacher-curl', 'bicep curl (dumbbell)':'bicep-curl', 'lateral raise (cable)':'cable-lateral-raise'};
 const art = name => { const f = ART[name.trim().toLowerCase()]; return f ? `<img src="ex/${f}.webp" alt="" loading="lazy">` : ic('dumbbell'); };
 const work = x => x.sets.filter(t => t.k !== 'w'); // warmups never count towards volume or records
 const volume = l => l.ex.reduce((a, x) => a + (x.type === 'weight' ? work(x).reduce((b, t) => b + (t.w || 0) * (t.r || 0), 0) : 0), 0);
@@ -1319,18 +1319,18 @@ function session() {
   <button class="main-btn" data-a="add-ex" data-t="workout">${ic('plus')}Add exercise</button>
   <button class="text-btn danger" data-a="discard" style="width:100%">Discard workout</button>`;
 }
+// Editing a routine looks like doing it: the same cards, holds and swipes. A routine keeps a number of sets and one aim.
 function plan() {
   const w = W();
-  return `<button class="icon-btn" data-back aria-label="Back" data-a="edit" data-id="">${ic("left")}</button><h1>Edit routine</h1>
+  return `<div class="log-bar"><button class="icon-btn" data-back aria-label="Back" data-a="edit" data-id="">${ic('left')}</button><h1>Edit routine</h1><button class="finish" data-back data-a="edit" data-id="">Done</button></div>
   <label class="field">Routine name<input data-p="wname" maxlength="80" value="${esc(w.name)}"></label>
-  <h2>Exercises</h2>
-  ${w.ex.map((x, i) => `<div class="edit"><label>Name<input data-p="name" data-i="${i}" maxlength="80" value="${esc(x.name)}"></label>
-    <div class="trio"><label>Track<select data-p="type" data-i="${i}">${Object.entries(TYPES).map(([k, v]) => `<option value="${k}" ${k === x.type ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
-    <label>Sets<input inputmode="numeric" data-p="sets" data-i="${i}" value="${x.sets}"></label><label>Aim (${UNIT[x.type]})<input inputmode="numeric" data-p="target" data-i="${i}" value="${x.target}"></label></div>
-    <div class="row between">${i ? `<button class="text-btn small" data-a="up" data-i="${i}">Move up</button>` : '<span></span>'}<button class="text-btn small danger" data-a="cut-ex" data-i="${i}">Remove</button></div></div>`).join('')}
-  <button class="main-btn" data-a="add-ex" data-t="routine">Add exercise</button>
-  <p class="muted small" style="margin-top:16px">Changes save by themselves.</p>
-  <button class="text-btn danger" data-a="cut-workout">Delete this routine</button>`;
+  ${w.ex.map((x, i) => { const l = lastTime(x); return `<section class="move-box" data-i="${i}"><div class="row nowrap"><button class="move text-btn ex-name" data-a="exercise" data-id="${esc(exKey(x))}"><i>${art(x.name)}</i>${esc(x.name)}</button><button class="icon-btn flat" data-a="cut-ex" data-i="${i}" aria-label="Remove ${esc(x.name)}">${ic('trash')}</button></div>
+    <div class="sets"><div class="set head plan" aria-hidden="true"><span>Set</span><span>Previous</span><span>Aim (${UNIT[x.type]})</span></div>
+    ${Array.from({length:x.sets}, (_, j) => { const p = l && l.sets[j]; return `<div class="swipe"><div class="set plan"><span class="kind">${j + 1}</span><span class="prev muted">${p ? esc(x.type === 'weight' ? (p.w ? show(p.w) + ' × ' : '') + (p.r ?? 0) : setText(x, p)) : '-'}</span>
+      <input class="cell" inputmode="numeric" data-p="target" data-i="${i}" value="${x.target}" aria-label="${esc(x.name)}, aim"></div><button class="del" data-a="plan-less" data-i="${i}">Remove</button></div>`; }).join('')}</div>
+    <div class="row nowrap">${x.sets > 1 ? `<button class="line-btn gray" data-a="plan-less" data-i="${i}" aria-label="Remove last set">${ic('minus')}</button>` : ''}<button class="line-btn gray grow" data-a="plan-more" data-i="${i}">${ic('plus')}Add set</button></div></section>`; }).join('')}
+  <button class="main-btn" data-a="add-ex" data-t="routine">${ic('plus')}Add exercise</button>
+  <button class="text-btn danger" data-a="cut-workout" style="width:100%">Delete this routine</button>`;
 }
 
 /* ---------- Progress and charts ---------- */
@@ -1520,7 +1520,7 @@ let touch = null;
 document.addEventListener('touchstart', e => {
   const p = e.touches[0]; touch = null;
   // Leave typing, charts and pop-ups alone.
-  if (e.touches.length !== 1 || WIDE.matches || locked() || e.target.closest('input, select, textarea, dialog, nav, [data-chart]')) return;
+  if (e.touches.length !== 1 || WIDE.matches || locked() || e.target.closest('input, select, textarea, dialog, nav, [data-chart], .swipe.reveal')) return;
   const back = p.clientX <= 28 && !!backButton(), month = !back && !!e.target.closest('.month, .month-bar');
   if (!back && !month && (p.clientX <= 24 || p.clientX >= innerWidth - 24)) return;
   touch = {x:p.clientX, y:p.clientY, t:Date.now(), back, month};
@@ -1558,7 +1558,7 @@ function holdEnd() {
   if (!sorting) return;
   const order = [...document.querySelectorAll('.move-box')].map(b => +b.dataset.i);
   sorting = null; noClick = Date.now() + 400; document.body.classList.remove('sorting');
-  S.active.ex = order.map(i => S.active.ex[i]); save(); render();
+  const list = ui.edit ? W() : S.active; list.ex = order.map(i => list.ex[i]); save(); render();
 }
 document.addEventListener('touchstart', e => {
   const p = e.touches[0], set = e.target.closest('.swipe');
@@ -1768,7 +1768,8 @@ const ACT = {
   async 'cut-workout'() { if (await ask(`Delete ${W().name}? Your past workouts stay.`, 'Delete routine')) { S.plan = S.plan.filter(w => w.id !== ui.edit); ui.edit = null; save(); render(true); } },
   'add-ex'(d) { ui.pick = d.t; render(true); },
   'cut-ex'(d) { W().ex.splice(d.i, 1); save(); render(); },
-  up(d) { const e = W().ex; [e[d.i - 1], e[d.i]] = [e[d.i], e[d.i - 1]]; save(); render(); },
+  'plan-more'(d) { const x = W().ex[d.i]; x.sets = Math.min(20, x.sets + 1); save(); render(); },
+  'plan-less'(d) { const x = W().ex[d.i]; if (x.sets < 2) return toast('Use the bin to remove the exercise.'); x.sets--; save(); render(); },
   async 'cut-log'(d) { if (await ask('Delete this past workout?', 'Delete')) { S.log = S.log.filter(l => l.id !== d.id); ui.view = null; save(); render(true); } },
   'cut-body'() { S.body.pop(); save(); render(); },
   backup, restore() { $('#file').click(); },
@@ -1795,7 +1796,6 @@ document.addEventListener('input', e => {
   if (d.find !== undefined) { const q = t.value.trim().toLowerCase(), rows = [...document.querySelectorAll('#app li[data-name]')]; rows.forEach(r => r.hidden = !r.dataset.name.includes(q)); const n = $('#new-ex'); if (n) n.hidden = !q || rows.some(r => r.dataset.name === q); }
   if (d.f && S.active) { S.active.ex[d.i].sets[d.j][d.f] = d.f === 'w' ? toKg(t.value) : num(t.value); save(); $('#live').innerHTML = liveStats(); }
   if (d.p === 'wname') { W().name = t.value; save(); }
-  if (d.p === 'name') { W().ex[d.i].name = t.value; save(); }
 });
 document.addEventListener('change', e => {
   const t = e.target, d = t.dataset, p = d.p;
@@ -1804,8 +1804,8 @@ document.addEventListener('change', e => {
   if (d.f === 'w' && S.active && !lastTime(S.active.ex[d.i])) { const s = S.active.ex[d.i].sets; for (let j = +d.j + 1; j < s.length; j++) if (s[j].w == null && !s[j].done) { s[j].w = s[d.j].w; $(`[data-f=w][data-i="${d.i}"][data-j="${j}"]`).value = show(s[j].w); } save(); }
   if (p === 'wname' && !t.value.trim()) { t.value = W().name = 'Workout'; save(); }
   if (p === 'name' && !t.value.trim()) { t.value = W().ex[d.i].name = 'Exercise'; save(); }
-  if (p === 'type') { W().ex[d.i].type = t.value; save(); render(); }
-  if (p === 'sets' || p === 'target') { const x = W().ex[d.i]; x[p] = int(t.value, 1, p === 'sets' ? 20 : 999, x[p]); t.value = x[p]; save(); }
+  // One aim for every set, so they all follow the box you changed.
+  if (p === 'target') { const x = W().ex[d.i]; x.target = int(t.value, 1, 999, x.target); document.querySelectorAll(`[data-p="target"][data-i="${d.i}"]`).forEach(c => c.value = x.target); save(); }
   if (p === 'ev-kind') syncKind();
   if (p === 'first') { S.pilot.first = isDay(t.value); save(); render(); }
   if (p === 'study-n' || p === 'study-m') { S.study[p.slice(6)] = +t.value; save(); }
