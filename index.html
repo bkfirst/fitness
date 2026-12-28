@@ -89,6 +89,9 @@ label>input,label>select{margin-top:6px;font-weight:400;font-size:16px}
 button.prev{background:none;box-shadow:none;border:0;padding:4px 0;min-height:44px;width:100%}
 .cell{text-align:center;font-weight:600;font-size:17px;padding:4px;background:transparent;border-radius:10px;min-height:44px;font-variant-numeric:tabular-nums}
 .ex-name{font-size:17px;text-align:left}
+.dot img,.move i img{width:100%;height:100%;object-fit:cover;border-radius:50%;background:#fff}.dot:has(img),.move i:has(img){width:44px;height:44px}
+.look{display:flex;justify-content:center;gap:12px;margin-bottom:18px}.look button{display:grid;place-items:center;width:56px;height:44px;border-radius:22px}.look [aria-pressed=true]{background:var(--act);color:#fff}
+.ex-big img{display:block;width:180px;height:180px;margin:0 auto 14px;border-radius:50%;background:#fff}
 .wide{width:100%;margin-top:6px}
 .stats{display:flex;flex-wrap:wrap;gap:6px 28px;margin:8px 0 14px}
 .stats dt{font-size:12px;color:var(--muted)}
@@ -423,7 +426,7 @@ const KIND = {event:'Event', study:'Study', fly:'Flying lesson'};
 const UNIT = {weight:'reps', reps:'reps', secs:'sec', mins:'min'};
 const PLATES = ['red','blue','yellow','green'];
 const KEY = 'fitness-tracker';
-const VERSION = 30; // keep the same as CACHE in sw.js
+const VERSION = 31; // keep the same as CACHE in sw.js
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -537,6 +540,9 @@ const PPL = [
   ['ppl-arms', 'Arms (extra day)', [['Preacher Curl (Machine)', 3, 12], ['Bicep Curl (Dumbbell)', 3, 10], ['Overhead Triceps Extension (Cable)', 3, 12], ['Triceps Pushdown', 3, 12], ['Hammer Curl (Cable)', 2, 12], ['Lateral Raise (Cable)', 3, 15]]]
 ];
 const hasPPL = () => S.plan.some(w => w.id.startsWith('ppl-'));
+// Drawings for exercises we have one for (see ex/CREDITS.md). Anything else keeps the dumbbell.
+const ART = {'incline bench press (smith machine)':'smith-machine-incline-bench-press', 'bench press (dumbbell)':'db-bench-press', 'seated shoulder press (machine)':'machine-shoulder-press', 'butterfly (pec deck)':'pec-deck', 'lateral raise (dumbbell)':'lateral-raise', 'triceps rope pushdown':'tricep-pushdown', 'triceps pushdown':'tricep-pushdown', 'overhead triceps extension (cable)':'cable-overhead-tricep-extension', 'lat pulldown (cable)':'lat-pulldown', 'seated cable row - v grip (cable)':'seated-cable-row', 'iso-lateral row (machine)':'chest-supported-machine-row', 'rear delt reverse fly (cable)':'cable-reverse-fly', 'ez bar biceps curl':'ez-bar-curl', 'hammer curl (cable)':'cable-hammer-curl', 'squat (barbell)':'squat', 'romanian deadlift (barbell)':'romanian-deadlift', 'leg press (machine)':'leg-press', 'seated leg curl (machine)':'seated-leg-curl', 'leg extension (machine)':'leg-extension', 'standing calf raise (machine)':'machine-calf-raise', 'preacher curl (machine)':'machine-preacher-curl', 'bicep curl (dumbbell)':'bicep-curl', 'lateral raise (cable)':'cable-lateral-raise'};
+const art = name => { const f = ART[name.trim().toLowerCase()]; return f ? `<img src="ex/${f}.webp" alt="" loading="lazy">` : ic('dumbbell'); };
 const work = x => x.sets.filter(t => t.k !== 'w'); // warmups never count towards volume or records
 const volume = l => l.ex.reduce((a, x) => a + (x.type === 'weight' ? work(x).reduce((b, t) => b + (t.w || 0) * (t.r || 0), 0) : 0), 0);
 const vol = kg => Math.round(S.units === 'lb' ? kg * LB : kg).toLocaleString('en-IE') + ' ' + S.units;
@@ -562,7 +568,7 @@ function pastWorkouts() {   // not `history`: that name belongs to the browser
   const all = [...S.log].reverse();
   return `${all.slice(0, ui.more).map(l => `<button class="feed" data-a="view" data-id="${esc(l.id)}"><b>${esc(l.name)}</b><span class="muted small">${dstr(l.date, {weekday:'long', day:'numeric', month:'short', year:'numeric'})}</span>
     ${stats([...(l.dur ? [['Time', long(l.dur).trim()]] : []), ['Volume', vol(volume(l))]])}
-    ${l.ex.slice(0, 3).map(x => `<span class="move"><i>${ic('dumbbell')}</i>${x.sets.length} ${x.sets.length === 1 ? 'set' : 'sets'} ${esc(x.name)}</span>`).join('')}${l.ex.length > 3 ? `<span class="small muted see">See ${l.ex.length - 3} more</span>` : ''}</button>`).join('')}
+    ${l.ex.slice(0, 3).map(x => `<span class="move"><i>${art(x.name)}</i>${x.sets.length} ${x.sets.length === 1 ? 'set' : 'sets'} ${esc(x.name)}</span>`).join('')}${l.ex.length > 3 ? `<span class="small muted see">See ${l.ex.length - 3} more</span>` : ''}</button>`).join('')}
   ${all.length > ui.more ? `<button class="line-btn wide" data-a="more" aria-label="Show older workouts">${ic('down')}</button>` : ''}`;
 }
 function workoutPage(l) {
@@ -578,7 +584,7 @@ function exercises() {
   const all = [...known()];
   if (!all.length) return '<p>Exercises you do show up here.</p>';
   return `<label class="field">Search<input type="search" data-find autocomplete="off" placeholder="Exercise name"></label>
-  <ul class="list">${all.sort((a, b) => a[1].name.localeCompare(b[1].name)).map(([k, x]) => `<li data-name="${esc(x.name.toLowerCase())}"><button class="pick" data-a="exercise" data-id="${esc(k)}"><span><b>${esc(x.name)}</b><span class="muted small">${x.n ? x.n + (x.n === 1 ? ' workout' : ' workouts') : 'Not done yet'}</span></span></button></li>`).join('')}</ul>`;
+  <ul class="list">${all.sort((a, b) => a[1].name.localeCompare(b[1].name)).map(([k, x]) => `<li data-name="${esc(x.name.toLowerCase())}"><button class="pick" data-a="exercise" data-id="${esc(k)}"><span class="dot">${art(x.name)}</span><span><b>${esc(x.name)}</b><span class="muted small">${x.n ? x.n + (x.n === 1 ? ' workout' : ' workouts') : 'Not done yet'}</span></span></button></li>`).join('')}</ul>`;
 }
 function exercisePage(k) {
   const x = known().get(k), past = []; charts = {};
@@ -589,6 +595,7 @@ function exercisePage(k) {
   const m = M[ui.metric] ? ui.metric : 'top', unit = heavy ? S.units : UNIT[x.type], val = v => heavy ? +show(v) : v;
   const record = key => Math.max(0, ...past.map(p => M[key][1](p.sets)));
   return `<button class="icon-btn" data-back aria-label="Back" data-a="exercise" data-id="">${ic("left")}</button><h1>${esc(x.name)}</h1>
+  ${ART[x.name.trim().toLowerCase()] ? `<div class="ex-big">${art(x.name)}</div>` : ''}
   ${past.length ? `<div class="seg three">${Object.entries(M).map(([key, v]) => `<button data-a="metric" data-t="${key}" ${key === m ? 'aria-current="page"' : ''}>${v[0]}</button>`).join('')}</div>
   <div class="rchart"><select data-p="ex-range" aria-label="Time shown">${[[0, 'All time'], [30, 'Last month'], [91, 'Last 3 months']].map(([v, t]) => `<option value="${v}" ${v === (ui.exRange || 0) ? 'selected' : ''}>${t}</option>`).join('')}</select>
   ${chart('ex', past.filter(p => !ui.exRange || p.l.date >= Date.now() - ui.exRange * 864e5).map(p => ({t:p.l.date, v:val(M[m][1](p.sets))})), unit) || '<p class="read">Nothing in this time</p>'}</div>
@@ -617,7 +624,7 @@ function routinePage(w) {
   ${pts.length ? chart('routine', pts, unit) : `<p class="read">No workouts yet</p><p class="muted small empty">Your ${TRACK[m][0].toLowerCase()} shows here after you finish this routine.</p>`}</div>
   <div class="pills">${Object.entries(TRACK).map(([k, v]) => `<button data-a="track" data-t="${k}" ${k === m ? 'aria-current="page"' : ''}>${v[0]}</button>`).join('')}</div>
   <div class="row between"><h2>Exercises</h2><button class="text-btn" data-a="edit" data-id="${esc(w.id)}">Edit routine</button></div>
-  ${w.ex.map(x => `<section class="r-ex"><button class="r-name" data-a="exercise" data-id="${esc(exKey(x))}"><span class="dot">${ic('dumbbell')}</span><b>${esc(x.name)}</b></button>
+  ${w.ex.map(x => `<section class="r-ex"><button class="r-name" data-a="exercise" data-id="${esc(exKey(x))}"><span class="dot">${art(x.name)}</span><b>${esc(x.name)}</b></button>
     <p class="muted small meta">${ic('clock', 16)}Rest timer: ${S.rest ? clock(S.rest) : 'off'}</p>${table(x)}</section>`).join('') || '<p class="muted">No exercises yet.</p>'}`;
 }
 // Choose an exercise for the open workout or routine.
@@ -625,7 +632,7 @@ function picker() {
   return `<button class="icon-btn" data-back aria-label="Back" data-a="pick-close">${ic("left")}</button><h1>Add exercise</h1>
   <label class="field">Search or type a new name<input type="search" data-find maxlength="80" autocomplete="off" placeholder="Exercise name"></label>
   <div id="new-ex" hidden><label class="field">Track<select id="new-type">${Object.entries(TYPES).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></label><button class="main-btn" data-a="new-ex">Create exercise</button></div>
-  <ul class="list">${[...known()].map(([k, x]) => `<li data-name="${esc(x.name.toLowerCase())}"><button class="pick" data-a="choose" data-id="${esc(k)}"><span><b>${esc(x.name)}</b></span></button></li>`).join('')}</ul>`;
+  <ul class="list">${[...known()].map(([k, x]) => `<li data-name="${esc(x.name.toLowerCase())}"><button class="pick" data-a="choose" data-id="${esc(k)}"><span class="dot">${art(x.name)}</span><span><b>${esc(x.name)}</b></span></button></li>`).join('')}</ul>`;
 }
 function fitness() {
   if (ui.pick && (ui.pick === 'workout' ? S.active : W())) return picker();
@@ -1027,7 +1034,7 @@ function pilot() {
   // Without a live Google pass the bookings cannot refresh, so say so: they may have changed.
   const stale = S.school.id && !token() ? `<button class="tile" data-a="google">${ic('sync')}Reconnect to update lessons</button>` : '';
   const when = e => (e.d <= T ? 'Today' : near(e.d)) + (e.t ? ', ' + e.t : '');
-  const flights = stale + (!S.school.id ? `<button class="tile" data-a="tab" data-t="settings">${ic('plane')}Add your Private Radar link</button>` : first ? `<section class="ex routine next"><p class="muted small meta">${ic('plane', 16)}Next flying lesson</p><h3>${when(first)}</h3><p class="muted">${esc(first.title)}</p></section>${later.map(e => `<div class="lesson"><b>${when(e)}</b><span class="muted small">${esc(e.title)}</span></div>`).join('')}`
+  const flights = stale + (!S.school.id ? `<button class="tile" data-a="tab" data-t="settings" data-set="fly">${ic('plane')}Add your Private Radar link</button>` : first ? `<section class="ex routine next"><p class="muted small meta">${ic('plane', 16)}Next flying lesson</p><h3>${when(first)}</h3><p class="muted">${esc(first.title)}</p></section>${later.map(e => `<div class="lesson"><b>${when(e)}</b><span class="muted small">${esc(e.title)}</span></div>`).join('')}`
     : `<p class="tile quiet">${ic('plane')}No lessons in the next 4 weeks</p>`);
   const exam = Object.values(P.subj).filter(x => x.status !== 'pass' && x.exam >= T).map(x => x.exam).sort()[0];
   const week = S.sessions.filter(x => x.date >= weekStart()).reduce((a, x) => a + x.mins, 0), next = Object.entries(MILES).find(([k]) => !P.miles.includes(k));
@@ -1220,11 +1227,11 @@ function plain(m) {
 }
 function weatherCard() {
   const id = S.pilot.icao;
-  if (!id) return `<button class="tile" data-a="tab" data-t="settings">${ic('sun')}Add your airfield for weather</button>`;
+  if (!id) return `<button class="tile" data-a="tab" data-t="settings" data-set="fly">${ic('sun')}Add your airfield for weather</button>`;
   const w = wxSaved();
   if (!w || Date.now() - w.at > 600000) setTimeout(() => loadWeather(id), 0);
   if (!w) return `<p class="tile quiet">${ic('sun')}${navigator.onLine ? 'Getting weather for ' + id : 'No signal for weather'}</p>`;
-  if (!w.metar && !w.taf) return `<button class="tile" data-a="tab" data-t="settings">${ic('sun')}No report for ${id}. Change airfield</button>`;
+  if (!w.metar && !w.taf) return `<button class="tile" data-a="tab" data-t="settings" data-set="fly">${ic('sun')}No report for ${id}. Change airfield</button>`;
   // ddhhmmZ in the report says when it was taken, so an old one is never passed off as current.
   const z = w.metar.match(/ (\d\d)(\d\d)(\d\d)Z/), now = new Date();
   let seen = z ? Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), +z[1], +z[2], +z[3]) : 0;
@@ -1299,7 +1306,7 @@ function session() {
   const A = S.active;
   return `<div class="log-bar"><button class="icon-btn" data-back data-a="hide" aria-label="Hide workout">${ic('down')}</button><h1>${esc(A.name)}</h1><button class="finish" data-a="finish">Finish</button></div>
   <div id="live">${liveStats()}</div>
-  ${A.ex.map((x, i) => { const l = lastTime(x), heavy = x.type === 'weight'; let n = 0; return `<section class="move-box" data-i="${i}"><div class="row nowrap"><button class="move text-btn ex-name" data-a="exercise" data-id="${esc(exKey(x))}"><i>${ic('dumbbell')}</i>${esc(x.name)}</button><button class="icon-btn flat" data-a="drop-ex" data-i="${i}" aria-label="Remove ${esc(x.name)}">${ic('trash')}</button></div>
+  ${A.ex.map((x, i) => { const l = lastTime(x), heavy = x.type === 'weight'; let n = 0; return `<section class="move-box" data-i="${i}"><div class="row nowrap"><button class="move text-btn ex-name" data-a="exercise" data-id="${esc(exKey(x))}"><i>${art(x.name)}</i>${esc(x.name)}</button><button class="icon-btn flat" data-a="drop-ex" data-i="${i}" aria-label="Remove ${esc(x.name)}">${ic('trash')}</button></div>
     <div class="sets"><div class="set head ${heavy ? '' : 'one'}" aria-hidden="true"><span>Set</span><span>Previous</span>${heavy ? `<span>${S.units}</span>` : ''}<span>${UNIT[x.type]}</span><span>✓</span></div>
     ${x.sets.map((t, j) => { const d = `data-i="${i}" data-j="${j}"`, label = t.k ? SETK[t.k][0] : ++n, name = `${esc(x.name)}, set ${j + 1}`, p = l && l.sets[j];
       const h = hint(x, j);
@@ -1380,7 +1387,7 @@ function setLook(v) {
   try { localStorage.setItem(KEY + '-look', v); } catch (e) {}
 }
 // Sync, Google Calendar and the flight school, as rows in one group. Parts not set up yet open to a short form.
-function accountRows() {
+function accountRows(onlyRadar) {
   const setup = (icon, label, body) => `<details class="set-more"><summary class="set-row">${ic(icon)}<span class="grow">${label}</span><span class="muted small">Set up</span></summary>${body}</details>`;
   const on = C.uid && C.rt;
   const sync = (on ? `<div class="set-row">${ic('sync')}<span class="grow">${esc(C.mail)}<span class="muted small" id="cloud-t" role="status">${cloudText()}</span></span><button class="text-btn small danger" data-a="cloud-out">Sign out</button></div>` : '')
@@ -1399,7 +1406,7 @@ function accountRows() {
     <p class="muted">New bookings can take a day to show.</p></div>`;
   const radar = `<div class="radar">${S.school.id ? `<div class="set-row">${ic('plane')}<span class="grow">Private Radar link<span class="muted small">${S.school.list.length} upcoming</span></span>${eye}<button class="text-btn small danger" data-a="cut-school">Remove</button></div>`
     : `<details class="set-more"><summary class="set-row">${ic('plane')}<span class="grow">Private Radar link</span>${eye}<span class="muted small">Set up</span></summary><form id="school-form"><label class="field">Calendar ID<input name="sid" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Ends in calendar.google.com"></label><button class="main-btn">Save</button></form></details>`}${help}</div>`;
-  return sync + google + radar;
+  return onlyRadar ? radar : sync + google;
 }
 // Nothing else is shown until you sign in. A device already signed in to Google Calendar stays open.
 const locked = () => !(C.uid && C.rt) && !S.google.at;
@@ -1412,18 +1419,25 @@ function settings() {
   const line = (icon, label, key, options) => `<label class="set-row">${ic(icon)}<span class="grow">${label}</span><select data-p="${key}">${options}</select></label>`;
   const group = (title, rows) => `<h2>${title}</h2><div class="group">${rows}</div>`;
   const tap = (icon, label, attrs, end = '', cls = '') => `<button class="set-row ${cls}" ${attrs}>${ic(icon)}<span class="grow">${label}</span>${end}</button>`;
-  return `<h1>Settings</h1>
-  ${group('Account', accountRows())}
-  ${group('General', line('moon', 'Look', 'look', opt('dark', look(), 'Dark') + opt('light', look(), 'Light'))
-    + line('weight', 'Units', 'units', opt('kg', S.units, 'kg') + opt('lb', S.units, 'lb')))}
-  ${group('Workout', line('target', 'Weekly goal', 'goal', [1,2,3,4,5,6,7].map(n => opt(n, S.goal, n)).join(''))
-    + line('clock', 'Rest timer', 'rest', [[0,'Off'],[30,'30 sec'],[60,'1 min'],[90,'1 min 30'],[120,'2 min'],[180,'3 min']].map(([v, t]) => opt(v, S.rest, t)).join('')))}
-  ${group('Flying', `<label class="set-row">${ic('sun')}<span class="grow">Airfield code</span><input class="code" data-p="icao" maxlength="4" autocapitalize="characters" autocomplete="off" placeholder="ICAO" value="${esc(S.pilot.icao)}"></label>`)}
-  ${group('Study', line('clock', 'Suggested time', 'study-at', [...new Set(['08:00','13:00','17:00','18:00','19:00','20:00','21:00', S.study.t])].sort().map(x => opt(x, S.study.t, x)).join('')) + `<div class="set-row">${ic('calendar')}<span class="grow">Days off</span></div><div class="week-pick">${WEEK.map((n, i) => `<button data-a="off" data-id="${i}" aria-label="${n}" aria-pressed="${(S.study.off || []).includes(i)}">${n[0]}</button>`).join('')}</div>`)}
-  ${group('Data', tap('up', 'Back up', 'data-a="backup"', `<span class="muted small">${S.backupAt ? dstr(S.backupAt) : 'Never'}</span>`)
+  const page = (title, body) => `<button class="icon-btn" data-back aria-label="Back" data-a="set" data-id="">${ic('left')}</button><h1>${title}</h1>${body}`;
+  const open = (icon, label, id) => tap(icon, label, `data-a="set" data-id="${id}"`, ic('right'));
+  // The main page stays short: each part sits one tap further in.
+  if (ui.set === 'account') return page('Account', `<div class="group">${accountRows()}</div>`);
+  if (ui.set === 'workout') return page('Workout', `<div class="group">${line('weight', 'Units', 'units', opt('kg', S.units, 'kg') + opt('lb', S.units, 'lb'))
+    + line('target', 'Weekly goal', 'goal', [1,2,3,4,5,6,7].map(n => opt(n, S.goal, n)).join(''))
+    + line('clock', 'Rest timer', 'rest', [[0,'Off'],[30,'30 sec'],[60,'1 min'],[90,'1 min 30'],[120,'2 min'],[180,'3 min']].map(([v, t]) => opt(v, S.rest, t)).join(''))}</div>`);
+  if (ui.set === 'fly') return page('Flying and study', `${group('Flying', `<label class="set-row">${ic('sun')}<span class="grow">Airfield code</span><input class="code" data-p="icao" maxlength="4" autocapitalize="characters" autocomplete="off" placeholder="ICAO" value="${esc(S.pilot.icao)}"></label>` + accountRows(true))}
+  ${group('Study', line('clock', 'Suggested time', 'study-at', [...new Set(['08:00','13:00','17:00','18:00','19:00','20:00','21:00', S.study.t])].sort().map(x => opt(x, S.study.t, x)).join('')) + `<div class="set-row">${ic('calendar')}<span class="grow">Days off</span></div><div class="week-pick">${WEEK.map((n, i) => `<button data-a="off" data-id="${i}" aria-label="${n}" aria-pressed="${(S.study.off || []).includes(i)}">${n[0]}</button>`).join('')}</div>`)}`);
+  if (ui.set === 'about') return page('About and data', `${group('Data', tap('up', 'Back up', 'data-a="backup"', `<span class="muted small">${S.backupAt ? dstr(S.backupAt) : 'Never'}</span>`)
     + tap('down2', 'Restore', 'data-a="restore"')
     + tap('trash', 'Delete everything', 'data-a="wipe"', '', 'danger'))}
   <input type="file" id="file" hidden>
+  <h2>Credits</h2><p class="muted small"><a href="https://repdb.co" target="_blank" rel="noopener">Exercise data by RepDB (repdb.co)</a></p>
+  <p class="muted small center">Version ${VERSION}</p>`);
+  const mode = (v, icon, name) => `<button data-a="look" data-t="${v}" aria-label="${name}" aria-pressed="${look() === v}">${ic(icon)}</button>`;
+  return `<h1>Settings</h1>
+  <div class="look">${mode('light', 'sun', 'Light')}${mode('dark', 'moon', 'Dark')}</div>
+  <div class="group">${open('home', 'Account', 'account') + open('dumbbell', 'Workout', 'workout') + open('plane', 'Flying and study', 'fly') + open('clipboard', 'About and data', 'about')}</div>
   <p class="muted small center">Version ${VERSION}</p>`;
 }
 /* ---------- Wide screens: sort each page into panels. Phones are left as they are. ---------- */
@@ -1431,7 +1445,7 @@ const WIDE = matchMedia('(min-width:900px) and (pointer:fine)');
 const SIDE = ['Workout', 'Back up your data', 'Exam deadline', 'Flight hours', 'Big steps', 'Plan my study', 'Body weight'];
 function widen() {
   const app = $('#app'), settings = ui.tab === 'settings';
-  const form = !!(ui.focus || ui.ev || ui.pp || ui.subj || ui.edit || (ui.tab === 'fitness' && (ui.view || ui.pick || ui.ex || ui.routine || (ui.sub === 'train' && S.active))));
+  const form = !!(ui.focus || ui.ev || ui.set || ui.pp || ui.subj || ui.edit || (ui.tab === 'fitness' && (ui.view || ui.pick || ui.ex || ui.routine || (ui.sub === 'train' && S.active))));
   app.dataset.tab = ui.tab; app.className = form ? 'form' : '';
   if (!WIDE.matches || form) return;
   const el = (tag, cls) => Object.assign(document.createElement(tag), {className:cls});
@@ -1451,7 +1465,7 @@ WIDE.addEventListener('change', () => { if (!typing()) render(); });
 // Each screen remembers how far down you were, so Back returns you there.
 const places = {};
 let shown = '';
-const screenKey = () => [ui.tab, ui.tab === 'fitness' ? ui.sub : ui.tab === 'calendar' ? calView() : '', ui.pp, ui.subj, ui.view, ui.ex, ui.edit, ui.pick, ui.ev, ui.focus, ui.routine].map(x => x || '').join('|');
+const screenKey = () => [ui.tab, ui.tab === 'fitness' ? ui.sub : ui.tab === 'calendar' ? calView() : '', ui.pp, ui.subj, ui.view, ui.ex, ui.edit, ui.pick, ui.ev, ui.focus, ui.routine, ui.set].map(x => x || '').join('|');
 // Remember which Today panels are open, so a refresh does not snap them shut.
 document.addEventListener('toggle', e => { const k = e.target.dataset?.k; if (k) (ui.open ||= {})[k] = e.target.open; }, true);
 const inWorkout = () => !!(S.active && !ui.min && !ui.focus && ui.tab === 'fitness' && ui.sub === 'train' && !ui.pick && !ui.ex && !ui.view);
@@ -1489,7 +1503,11 @@ const backButton = () => $('#ev-form')?.dataset.typed ? null : $('#app [data-bac
 function swipe(step) {
   if (ui.ev || ui.focus || locked()) return; // a part filled event is never thrown away by a swipe
   if (inWorkout()) { if (step < 0) { ACT.hide(); slide($('#app'), step); } return; } // in a workout, only back does anything
-  if (ui.pp || ui.subj || ui.edit || ui.view || ui.pick || ui.ex || ui.routine) { if (step > 0) return; ui.back = true; if (ui.pick) ui.pick = null; else if (ui.view) ui.view = null; else if (ui.ex) ui.ex = null; else if (ui.subj) ui.subj = null; else if (ui.pp || ui.edit) ui.pp = ui.edit = null; else ui.routine = null; } // swipe right goes back
+  // On an exercise, a swipe moves between its charts first.
+  const charts = [...document.querySelectorAll('#app [data-a=metric]')], next = charts.length && charts[charts.findIndex(b => b.hasAttribute('aria-current')) + step];
+  if (next) { ui.metric = next.dataset.t; render(); slide($('#app .rchart'), step); return; }
+  if (step < 0 && ui.home === screenKey()) { ui.home = null; ui.back = true; ACT.tab({t:'today'}); slide($('#app'), step); return; } // came from Today, so back to Today
+  if (ui.set || ui.pp || ui.subj || ui.edit || ui.view || ui.pick || ui.ex || ui.routine) { if (step > 0) return; ui.back = true; if (ui.set) ui.set = null; else if (ui.pick) ui.pick = null; else if (ui.view) ui.view = null; else if (ui.ex) ui.ex = null; else if (ui.subj) ui.subj = null; else if (ui.pp || ui.edit) ui.pp = ui.edit = null; else ui.routine = null; } // swipe right goes back
   else {
     const part = ui.tab === 'calendar' ? calView() : ui.sub;
     const at = PAGES.findIndex(p => p[0] === ui.tab && (!p[1] || p[1] === part)), to = PAGES[at + step]; if (!to) return;
@@ -1644,7 +1662,9 @@ function fillSet(d, t) {
   for (const f of ['w', 'r']) { const box = $(`[data-f=${f}][data-i="${d.i}"][data-j="${d.j}"]`); if (box) box.value = f === 'w' ? show(t.w) : t.r ?? ''; }
 }
 const ACT = {
-  tab(d) { rec?.abort(); ui.focus = false; ui.tab = d.t; ui.edit = ui.pp = ui.subj = ui.ev = ui.view = ui.pick = ui.ex = ui.routine = null; if (d.t === 'fitness') ui.sub = 'train'; ui.min = !!S.active; render(true); },
+  set(d) { ui.set = d.id || null; render(true); },
+  look(d) { setLook(d.t); render(); },
+  tab(d) { rec?.abort(); ui.focus = false; ui.tab = d.t; ui.edit = ui.pp = ui.subj = ui.ev = ui.view = ui.pick = ui.ex = ui.routine = null; ui.set = d.set || null; if (d.t === 'fitness') ui.sub = 'train'; ui.min = !!S.active; render(true); },
   // Back to the page you were on, with the workout waiting in the bar above the menu.
   hide() { const f = ui.from || {tab:'fitness', sub:'train'}; Object.assign(ui, f, {min:true, ex:null, view:null, pick:null, edit:null}); ui.back = true; render(true); },
   resume() { Object.assign(ui, {tab:'fitness', sub:'train', min:false, ex:null, view:null, pick:null, edit:null, pp:null, subj:null, ev:null, focus:false}); render(true); },
@@ -1754,7 +1774,14 @@ const ACT = {
   backup, restore() { $('#file').click(); },
   async wipe() { if (await ask((C.uid ? 'Delete everything in this app from ALL your devices?' : 'Delete everything in this app from this device?') + ' That means workouts, calendar and pilot data. Google Calendar is not touched. You cannot undo this.', 'Delete everything')) { localStorage.removeItem(TK); F = null; keepFocus(); S = fresh(); restEnd = 0; tickRest(); save(); ui = {tab:'today', sub:'train', edit:null, subj:null, ev:null, ex:null, view:null, pick:null, metric:'top', more:20}; render(true); } }
 };
-document.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b) { ui.back = b.hasAttribute('data-back'); ACT[b.dataset.a](b.dataset, b); } });
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-a]'); if (!b) return;
+  const was = ui.tab; ui.back = b.hasAttribute('data-back');
+  // Back from a page you opened on Today returns to Today.
+  if (ui.back && b.dataset.a !== 'hide' && ui.home === screenKey()) { ui.home = null; ACT.tab({t:'today'}); return; }
+  ACT[b.dataset.a](b.dataset, b);
+  if (was === 'today' && ui.tab !== 'today' && !b.closest('nav')) ui.home = screenKey();
+});
 // Tapping a number box selects what is in it, so typing replaces it.
 // Both events: a tap that lands after focus would otherwise move the cursor and drop the selection.
 function selectNumber(e) {
