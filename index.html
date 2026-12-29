@@ -204,6 +204,14 @@ textarea{width:100%;background:var(--surface);border:1.5px solid var(--line);bor
 .seg.plans button{display:flex;flex-direction:column;align-items:center;gap:2px;border-radius:12px;padding:8px 2px}
 .box{display:block;width:100%;background:var(--surface);border-radius:14px;padding:10px 14px;margin:0 0 10px;text-align:left;box-shadow:var(--shadow)}
 .box>b,summary>b{display:block;font-weight:600}
+.date{font-size:20px;font-weight:600}
+.edit-home{display:flex;align-items:center;gap:8px;margin:14px auto 0;padding:0 20px;border-radius:22px;font-weight:600}
+.move-box.part{display:flex;align-items:center;background:var(--surface);border-radius:14px;padding:6px 8px 6px 12px;margin-bottom:8px}body.sorting .move-box.part{padding:6px 8px 6px 12px}
+.quote{margin:-6px 0 12px;font-style:italic}.quote span{font-style:normal;white-space:nowrap;opacity:.7;margin-left:4px}
+.box.chair{display:block;width:100%;margin-bottom:10px}.box.chair .row{gap:12px}.box.chair .row>div{display:flex;flex-direction:column;gap:2px}.box.chair .row button{width:auto;margin:0;padding:0 22px}
+.box.chair summary{padding-top:10px;cursor:pointer}.box.chair ol{margin:8px 0;padding-left:20px}
+.box.hours{display:block;width:100%;margin-bottom:10px;text-align:left}
+.study .go{gap:8px}.study .go .seg{margin:0}.study .go .main-btn{width:auto;margin:0;padding:0 16px;white-space:nowrap}
 .dash-two{margin-bottom:10px;gap:10px}.dash-two .box{margin:0}
 .mini{margin-bottom:5px;font-size:12px;display:flex;flex-wrap:wrap;justify-content:space-between}.mini:last-child{margin:0}
 .mini i{flex:0 0 100%;height:4px;border-radius:2px;background:var(--soft);overflow:hidden}.mini i::before{content:"";display:block;height:100%;width:var(--w);background:var(--act)}
@@ -426,7 +434,7 @@ const KIND = {event:'Event', study:'Study', fly:'Flying lesson'};
 const UNIT = {weight:'reps', reps:'reps', secs:'sec', mins:'min'};
 const PLATES = ['red','blue','yellow','green'];
 const KEY = 'fitness-tracker';
-const VERSION = 32; // keep the same as CACHE in sw.js
+const VERSION = 33; // keep the same as CACHE in sw.js
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -437,7 +445,7 @@ const int = (v, lo, hi, d) => { const n = Math.round(num(v) ?? NaN); return isFi
 const starterPlan = () => STARTER.map(([name, ex]) => ({id:uid(), name, ex:ex.map(([name, type, sets, target]) => ({id:uid(), name, type, sets, target}))}));
 // A new copy holds nothing personal: this code is public.
 const cleanPlan = w => ({id:String(w.id || uid()), name:String(w.name ?? 'Workout').slice(0, 80), ex:(w.ex || []).map(cleanEx)});
-const fresh = () => ({units:'kg', goal:3, rest:90, plan:[], log:[], body:[], active:null, backupAt:0, ...life({})});
+const fresh = () => ({units:'kg', goal:3, rest:90, plan:[], log:[], body:[], active:null, backupAt:0, chair:[], drills:[], ...life({})});
 const cleanEx = x => ({id:String(x.id || uid()), name:String(x.name ?? 'Exercise').slice(0, 80), type:TYPES[x.type] ? x.type : 'reps', sets:int(x.sets, 1, 20, 3), target:int(x.target, 1, 999, 10)});
 const isDay = v => /^\d{4}-\d\d-\d\d$/.test(v) && !isNaN(new Date(v + 'T12:00')) ? v : '';
 const isTime = v => /^([01]\d|2[0-3]):[0-5]\d$/.test(v) ? v : '';
@@ -464,13 +472,21 @@ function life(d) {
 }
 const cleanSession = s => ({id:String(s.id || uid()), wid:String(s.wid || ''), name:String(s.name ?? 'Workout').slice(0, 80), color:PLATES.includes(s.color) ? s.color : 'blue', date:+s.date || Date.now(),
   ...(+s.dur > 0 ? {dur:int(s.dur, 1, 1440, 1)} : {}), ex:(s.ex || []).map(x => ({...cleanEx(x), sets:(x.sets || []).map(t => ({w:num(t.w), r:num(t.r), done:!!t.done, ...(SETK[t.k] ? {k:t.k} : {})}))}))});
+const words = a => (Array.isArray(a) ? a : []).filter(k => typeof k === 'string').slice(0, 30);
+// Your own chair flying cards, loaded from a file. They stay with your data, not in this code.
+const cleanDrills = a => (Array.isArray(a) ? a : []).slice(0, 100).map((c, i) => ({id:String(c.id || 'c' + String(i).padStart(3, '0')).slice(0, 20),
+  sec:String(c.sec || '').slice(0, 40), title:String(c.title || '').slice(0, 100), steps:(Array.isArray(c.steps) ? c.steps : []).slice(0, 40).map(x => String(x).slice(0, 200))}))
+  .filter(c => c.title && c.steps.length);
 function clean(d) {
   if (!d || !Array.isArray(d.plan) || !Array.isArray(d.log)) throw Error('Not a backup');
   return {units:d.units === 'lb' ? 'lb' : 'kg', goal:int(d.goal, 1, 7, 3), rest:int(d.rest, 0, 600, 90),
     plan:d.plan.map(cleanPlan),
     log:d.log.map(cleanSession).sort((a, b) => a.date - b.date),
     body:(d.body || []).filter(b => num(b.v) && /^\d{4}-\d\d-\d\d$/.test(b.d)).map(b => ({d:b.d, v:num(b.v)})).sort((a, b) => a.d < b.d ? -1 : 1),
-    active:d.active ? cleanSession(d.active) : null, backupAt:+d.backupAt || 0, ...life(d)};
+    active:d.active ? cleanSession(d.active) : null, backupAt:+d.backupAt || 0, ...life(d),
+    drills:cleanDrills(d.drills),
+    chair:[...new Set((d.chair || []).filter(k => /^\d{4}-\d\d-\d\d$/.test(k)))].sort(), // days you chair flew
+    ...(d.home ? {home:{order:words(d.home.order), off:words(d.home.off)}} : {})}; // Today's layout, once changed
 }
 let S;
 try { const raw = localStorage.getItem(KEY); S = raw ? clean(JSON.parse(raw)) : fresh(); }
@@ -508,7 +524,7 @@ const PATHS = {plus:'M12 5v14M5 12h14', minus:'M5 12h14', left:'M15 5l-7 7 7 7',
   dumbbell:'M3 12h2m14 0h2M7 6v12M17 6v12M7 12h10', book:'M12 6c-2-1.500-5-1.800-8-1v14c3-.800 6-.500 8 1 2-1.500 5-1.800 8-1V5c-3-.800-6-.500-8 1zM12 6v14',
   plane:'M12 3c1 0 1.500 1.500 1.500 3v3.500L21 14v2l-7.500-2v4l2 1.500V21L12 20l-3.500 1v-1.500l2-1.500v-4L3 16v-2l7.500-4.500V6c0-1.500.500-3 1.500-3z', calendar:'M5 6h14v14H5zM5 10h14M9 3v4M15 3v4',
   clock:'M12 4a8 8 0 100 16 8 8 0 000-16M12 8v4l3 2', flag:'M6 21V4h11l-2 4 2 4H6', home:'M4 11l8-7 8 7v9h-5v-6H9v6H4z', moon:'M20 14.500A8 8 0 019.500 4a8 8 0 1010.500 10.500z',
-  chevup:'M6 15l6-6 6 6', eye:'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 100 6 3 3 0 000-6', sun:'M12 8a4 4 0 100 8 4 4 0 000-8M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.400 1.400M17.600 17.600L19 19M19 5l-1.400 1.400M6.400 17.600L5 19', weight:'M6 8h12l2 12H4zM12 8a2.500 2.500 0 100-5 2.500 2.500 0 000 5', target:'M12 4a8 8 0 100 16 8 8 0 000-16M12 9a3 3 0 100 6 3 3 0 000-6', sync:'M20 12a8 8 0 01-14 5.300M4 12a8 8 0 0114-5.300M18 3v4h-4M6 21v-4h4', down2:'M12 4v11M7 11l5 5 5-5M5 20h14', up:'M12 20V9M7 13l5-5 5 5M5 4h14', swap:'M7 8h12l-3-3M17 16H5l3 3', list:'M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01', grid:'M4 5h16v15H4zM4 10h16M4 15h16M9.300 5v15M14.700 5v15'};
+  chevup:'M6 15l6-6 6 6', sliders:'M4 7h10M18 7h2M4 17h2M10 17h10M16 5v4M8 15v4', eye:'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 100 6 3 3 0 000-6', sun:'M12 8a4 4 0 100 8 4 4 0 000-8M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.400 1.400M17.600 17.600L19 19M19 5l-1.400 1.400M6.400 17.600L5 19', weight:'M6 8h12l2 12H4zM12 8a2.500 2.500 0 100-5 2.500 2.500 0 000 5', target:'M12 4a8 8 0 100 16 8 8 0 000-16M12 9a3 3 0 100 6 3 3 0 000-6', sync:'M20 12a8 8 0 01-14 5.300M4 12a8 8 0 0114-5.300M18 3v4h-4M6 21v-4h4', down2:'M12 4v11M7 11l5 5 5-5M5 20h14', up:'M12 20V9M7 13l5-5 5 5M5 4h14', swap:'M7 8h12l-3-3M17 16H5l3 3', list:'M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01', grid:'M4 5h16v15H4zM4 10h16M4 15h16M9.300 5v15M14.700 5v15'};
 const ic = (n, size = 20) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${n === 'more' ? 3 : 2}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${PATHS[n]}"/></svg>`;
 const hero = (label, big, unit, text, done, of) => `<section class="hero"><p class="small">${label}</p><p class="big">${big}<span>${unit}</span></p><p>${text}</p><div class="segs" aria-hidden="true">${Array.from({length:of}, (_, i) => `<i class="${i < done ? 'on' : ''}"></i>`).join('')}</div></section>`;
 function weekHero() {
@@ -769,7 +785,7 @@ function syncLine() {
 // One Google sign-in covers Calendar and live sync.
 function signIn() {
   if (!location.protocol.startsWith('https') && location.hostname !== '127.0.0.1') return toast('Google only works from your github.io link.');
-  const state = uid() + uid(); try { localStorage.setItem(KEY + '-state', state); } catch (e) {}
+  const state = uid() + uid(); try { localStorage.setItem(KEY + '-state', state); localStorage.setItem(KEY + '-back', JSON.stringify({tab:ui.tab, sub:ui.sub, set:ui.set || null, pp:ui.pp || null})); } catch (e) {}
   const q = new URLSearchParams({client_id:CLOUD.client, redirect_uri:home(), response_type:'token', scope:SCOPE + ' openid email', state});
   const who = S.google.who.includes('@') ? S.google.who : C.mail; if (who) q.set('login_hint', who);
   location.assign('https://accounts.google.com/o/oauth2/v2/auth?' + q);
@@ -789,7 +805,9 @@ async function backFromGoogle() {
   if (!/[#&](access_token|error)=/.test(location.hash)) return;
   const q = new URLSearchParams(location.hash.slice(1)); history.replaceState(null, '', home());
   let ok = false; try { ok = q.get('state') && q.get('state') === localStorage.getItem(KEY + '-state'); localStorage.removeItem(KEY + '-state'); } catch (e) {}
-  ui.tab = 'calendar'; render();
+  // Return to the screen you signed in from.
+  try { Object.assign(ui, JSON.parse(localStorage.getItem(KEY + '-back')) || {}); localStorage.removeItem(KEY + '-back'); } catch (e) {}
+  render();
   if (!ok) return toast('Google sign-in did not match. Try again.');
   if (q.get('error')) return toast('Google said no: ' + q.get('error').replace(/_/g, ' ') + '.');
   if (!(q.get('scope') || '').split(' ').includes(SCOPE)) return toast('Google needs you to tick the calendar box.');
@@ -886,7 +904,7 @@ C.key = C.key || CLOUD.key; C.db = C.db || CLOUD.db;
 if (CLOUD.key) { C.key = CLOUD.key; C.db = CLOUD.db; }
 let R = null, es = null, esAt = 0, idTok = '', idExp = 0, pushT, pushing = false, recT, openT, cloudBad = '', lastKey = 0;
 function cloudSave() { try { localStorage.setItem(CK, JSON.stringify(C)); } catch (e) {} }
-const PIECES = /^(set|order|plan|log|body|active|ev|goal|subj|mile|fly|gone|sess|day|off|ex|les|wx):/;
+const PIECES = /^(set|order|plan|log|body|active|ev|goal|subj|mile|fly|gone|sess|day|off|ex|les|wx|hm|cf|dr):/;
 // Split all the info into small pieces, so two devices can change different things at once.
 function flat(from) {
   const d = clean(JSON.parse(JSON.stringify(from))), o = {}, put = (k, v) => { o[k] = JSON.stringify(v); };
@@ -894,6 +912,9 @@ function flat(from) {
    put('set:first', d.pilot.first); put('set:google', {id:d.google.id, who:d.google.who}); if (d.school.id) put('set:school', d.school);
   put('order:plan', d.plan.map(w => w.id)); d.plan.forEach(w => put('plan:' + w.id, w)); d.log.forEach(l => put('log:' + l.id, l)); d.body.forEach(b => put('body:' + b.d, b));
   if (d.active) put('active:now', d.active);
+  d.chair.forEach(k => put('cf:' + k, 1));
+  d.drills.forEach(c => put('dr:' + c.id, c));
+  if (d.home) put('hm:layout', d.home); // its own kind of piece, so older copies leave it alone
   d.events.forEach(e => put('ev:' + e.id, e)); d.goals.forEach(g => put('goal:' + g.id, g)); d.pilot.flights.forEach(f => put('fly:' + f.id, f)); d.pilot.miles.forEach(m => put('mile:' + m, 1));
   d.pilot.ex.forEach(k => put('ex:' + k, 1)); d.pilot.lessons.forEach(l => put('les:' + l.id, l)); if (d.pilot.icao) put('wx:' + d.pilot.icao, 1);
   d.sessions.forEach(x => put('sess:' + x.id, x)); d.days.forEach(x => put('day:' + x.d, x)); for (const k in d.pilot.subj) put('subj:' + k, d.pilot.subj[k]); d.google.gone.forEach(g => put('gone:' + g, 1));
@@ -904,7 +925,7 @@ function join(o) {
   const order = one('order:plan') || [], at = w => order.includes(w.id) ? order.indexOf(w.id) : 999, subj = {}; ids('subj').forEach(k => subj[k] = one('subj:' + k));
   const seen = new Set(), events = all('ev').filter(e => !e.gid || (!seen.has(e.gid) && seen.add(e.gid)));
   return clean({units:one('set:units'), goal:one('set:goal'), rest:one('set:rest'), study:{...one('set:study'), off:ids('off').map(Number)}, plan:all('plan').sort((a, b) => at(a) - at(b)), log:all('log'), body:all('body'), active:one('active:now') || null, events, goals:all('goal'), sessions:all('sess'), days:all('day'),
-    pilot:{first:one('set:first'), subj, miles:ids('mile'), flights:all('fly'), ex:ids('ex'), lessons:all('les'), icao:ids('wx')[0]}, google:{...(one('set:google') || {}), at:S.google.at, gone:ids('gone')}, school:one('set:school'), backupAt:S.backupAt});
+    pilot:{first:one('set:first'), subj, miles:ids('mile'), flights:all('fly'), ex:ids('ex'), lessons:all('les'), icao:ids('wx')[0]}, google:{...(one('set:google') || {}), at:S.google.at, gone:ids('gone')}, school:one('set:school'), home:one('hm:layout'), chair:ids('cf'), drills:all('dr'), backupAt:S.backupAt});
 }
 const enc = k => k.replace(/[%.#$\/\[\]]/g, c => '%' + c.charCodeAt(0).toString(16).padStart(2, '0')), dec = k => { try { return decodeURIComponent(k); } catch (e) { return ''; } };
 // Hold incoming changes while you are in the middle of typing.
@@ -1042,6 +1063,8 @@ function pilot() {
   const card = (id, icon, title, value, sub, pct) => `<button class="tile two-line dash" data-a="pp" data-id="${id}">${ic(icon)}<span class="grow"><b>${title}</b><span class="muted small">${sub}</span>${pct == null ? '' : `<i class="prog" style="--w:${Math.min(100, pct)}%"></i>`}</span><span class="value">${value}</span>${ic('right', 16)}</button>`;
   return `<h1>Pilot</h1>
   ${flights}
+  ${chairCard()}
+  ${weatherCard()}
   ${card('exams', 'book', 'Theory exams', `${passed()} of 9`, passed() === 9 ? 'All passed' : exam ? 'Next exam ' + inDays(exam) : end ? 'Pass all by ' + dstr(noon(end)) : 'Add your exam dates', passed() / .09)}
   ${card('lessons', 'list', 'Lessons', `${Object.keys(EXER).length - todo.length} of ${Object.keys(EXER).length}`, todo.length ? 'Next: ' + EXER[todo[0]][1] : 'All done', (Object.keys(EXER).length - todo.length) / Object.keys(EXER).length * 100)}
   ${card('flying', 'plane', 'Flying', `${hrs(hours)} of 45`, 'Hours logged', hours / 27)}
@@ -1068,7 +1091,57 @@ const booked = k => S.school.list.some(b => onDay(b, k)) || S.events.some(e => e
 const planFor = k => (S.days.find(x => x.d === k) || {}).p;
 const studied = k => S.sessions.filter(x => dayKey(new Date(x.date)) === k).reduce((a, x) => a + x.mins, 0);
 const trained = k => S.log.some(l => dayKey(new Date(l.date)) === k);
-function streak() { let k = dayKey(), n = 0; if (!studied(k)) k = addDays(k, -1); while (studied(k)) { n++; k = addDays(k, -1); } return n; }
+// One missed day is forgiven, but two misses within 5 days end the streak. Today only counts once you have studied.
+function studyRun(days = new Set(S.sessions.filter(x => x.mins > 0).map(x => dayKey(new Date(x.date))))) {
+  const today = dayKey();
+  let n = 0, i = 0, missed = -9;
+  for (let k = [...days].sort()[0]; k && k <= today; k = addDays(k, 1), i++) {
+    if (days.has(k)) n++;
+    else if (n && k < today) { if (i - missed < 5) { n = 0; missed = -9; } else missed = i; }
+  }
+  return {n, atRisk:i - 1 - missed < 5}; // atRisk: missing today would end it
+}
+const streak = () => studyRun().n;
+// Things to run through in a chair: [exercise it goes with, title, prompts]. Prompts only, never the procedure itself.
+const DRILLS = [
+  ['1', 'Cockpit and checks', ['Sit as you would in the aircraft.', 'Run each checklist out loud, touching where each switch would be.', 'Give the passenger safety brief.']],
+  ['1', 'Radio calls', ['Say your radio check and taxi request.', 'Say your departure and rejoin calls.', 'Read back a clearance, runway and altimeter setting.']],
+  ['4', 'Effects of controls', ['Say what each control does first, then what else it does.', 'Talk through trimming.', 'Say what happens when you change power or flap.']],
+  ['5', 'Taxiing and engine fire', ['Talk through your brake and instrument checks.', 'Hold the controls for wind from each side.', 'Run the engine fire drill on the ground.']],
+  ['6', 'Straight and level', ['Set attitude, power, then trim.', 'Say your lookout and instrument scan.', 'Run your regular in-flight checks.']],
+  ['7', 'Climbing', ['Talk through entering and levelling off.', 'Say your engine checks in the climb.', 'Keep the lookout going.']],
+  ['8', 'Descending', ['Talk through a powered and a glide descent.', 'Say your checks before and during the descent.', 'Level off at a chosen height.']],
+  ['9', 'Turning', ['Look out, roll in, hold the height, roll out.', 'Do climbing and descending turns.', 'Pick a heading and stop on it.']],
+  ['10', 'Stall recognition and recovery', ['Do your checks before stalling.', 'Name the warning signs.', 'Say the recovery actions in your school\'s order.']],
+  ['11', 'Spin avoidance', ['Say what leads to a spin.', 'Name the early signs.', 'Say the recovery for your aircraft.']],
+  ['12', 'Take-off brief', ['Do your checks before take-off.', 'Brief the take-off out loud.', 'Say when you would stop on the runway.']],
+  ['12', 'Engine failure after take-off', ['Picture the climb out from your runway.', 'Say your first action straight away.', 'Choose where you would go, then run the drill.']],
+  ['13', 'The circuit', ['Fly each leg: heights, speeds, checks.', 'Say each radio call.', 'Picture the approach and flare.']],
+  ['13', 'Go-around', ['Say when you would go around.', 'Run the actions in order.', 'Make the radio call last.']],
+  ['15', 'Steep turns and spiral dive', ['Talk through a steep turn.', 'Name the signs of a spiral dive.', 'Say the recovery in your school\'s order.']],
+  ['16', 'Forced landing', ['Trim for the glide and choose a field.', 'Run restart checks, then the mayday call.', 'Secure the aircraft before landing.']],
+  ['17', 'Precautionary landing', ['Say why you would land.', 'Talk through inspecting the field.', 'Fly the circuit and approach to it.']],
+  ['18a', 'Navigation and lost procedure', ['Talk through your checks at each turning point.', 'Say what you do when unsure of position.', 'Plan a diversion out loud.']],
+  ['18b', 'Poor visibility', ['Say when you would turn back.', 'Set up slow, safe cruise.', 'Talk through a level turn around.']],
+  ['18c', 'Radio navigation', ['Tune, identify, then use each aid.', 'Talk through intercepting a track.']],
+  ['19a', 'Instruments only', ['Say your instrument scan.', 'Talk through a level turn back.']]
+];
+// Every other day is your next exercise. The days between go round what you have already flown.
+function drill() {
+  if (S.drills.length) { const c = S.drills[Math.round(noon(dayKey()) / 864e5) % S.drills.length]; return {label:c.sec || 'Today', title:c.title, steps:c.steps}; }
+  const next = nextEx(), done = new Set([...S.pilot.ex, ...S.pilot.lessons.flatMap(l => l.ex)]), day = Math.round(noon(dayKey()) / 864e5);
+  const old = DRILLS.filter(d => done.has(d[0])), coming = DRILLS.filter(d => d[0] === next), turn = Math.floor(day / 2);
+  const list = old.length && (day % 2 || !coming.length) ? old : coming.length ? coming : DRILLS;
+  const pick = list[turn % list.length];
+  return {ex:pick[0], title:pick[1], steps:pick[2], isNext:pick[0] === next};
+}
+function chairCard() {
+  const days = new Set(S.chair), done = days.has(dayKey()), n = studyRun(days).n;
+  const d = drill();
+  return `<div class="box chair"><div class="row between nowrap"><div><span class="muted small meta">${ic('plane', 16)}Chair flying</span><b>${n} ${n === 1 ? 'day' : 'days'}</b><span class="small ${done ? 'muted' : 'warn'}">${done ? 'Done today' : 'Chair fly today'}</span></div>
+    <button class="${done ? 'line-btn gray' : 'main-btn'}" data-a="chair">${done ? 'Undo' : 'Done'}</button></div>
+    <details data-k="chair" ${ui.open?.chair ? 'open' : ''}><summary>${esc(d.label || (d.isNext ? 'Get ready' : 'Go over'))}: <b>${esc(d.title)}</b></summary><ol>${d.steps.map(x => `<li>${esc(x)}</li>`).join('')}</ol><p class="muted small">Use your aircraft's checklist and your instructor's way of doing it.</p></details></div>`;
+}
 function nextTopic() {
   const e = S.events.filter(e => e.kind === 'study' && !e.done && SUBJ[e.subj] && onDay(e, dayKey())).sort(byTime)[0];
   if (e) return {subj:e.subj, topic:e.topic};
@@ -1176,29 +1249,35 @@ function gymStreak() {
   return {n, last:days[0], by:addDays(days[0], 4)};
 }
 function streakCards() {
-  const g = gymStreak(), st = streak(), k = dayKey(), plural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
+  const g = gymStreak(), run = studyRun(), st = run.n, k = dayKey(), plural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
   const gymNote = !g.n ? 'Train to start one' : g.last === k ? 'Done today' : g.by === k ? 'Last chance today' : 'Go by ' + dstr(noon(g.by), {weekday:'long'});
-  const studyNote = !st ? 'Study to start one' : studied(k) ? 'Done today' : 'Study today to keep it';
+  const studyNote = !st ? 'Study to start one' : studied(k) ? 'Done today' : run.atRisk ? 'Study today to keep it' : 'Study today';
   const box = (icon, name, big, note, warn) => `<div class="box"><span class="muted small meta">${ic(icon, 16)}${name}</span><b class="big">${big}</b><span class="small ${warn ? 'warn' : 'muted'}">${note}</span></div>`;
   return `<div class="two dash-two">${box('dumbbell', 'Gym streak', plural(g.n, 'workout'), gymNote, g.n && g.by === k && g.last !== k)}${box('clock', 'Study streak', plural(st, 'day'), studyNote, st && !studied(k))}</div>`;
 }
 function studyCard() {
   if (F) return '<section class="card"><h3>Study timer is on</h3><button class="main-btn" data-a="focus">Back to timer</button></section>';
   const t = nextTopic(), subj = ui.subjNow || (t ? t.subj : 'law'), topic = t && t.subj === subj ? t.topic : topicsLeft(subj)[0] || 'Practice questions';
-  const exam = S.pilot.subj[subj].exam, week = S.sessions.filter(x => x.date >= weekStart()).reduce((a, x) => a + x.mins, 0);
+  const exam = S.pilot.subj[subj].exam;
   return `<section class="ex routine study"><p class="muted small meta">${ic('clock', 16)}${suggestion()}</p>
     <select data-p="study-subj" aria-label="Subject">${Object.entries(SUBJ).map(([k, v]) => `<option value="${k}" ${k === subj ? 'selected' : ''}>${v[0]}</option>`).join('')}</select>
-    <p class="muted clamp">${esc(topic)}</p>
-    <div class="seg three">${Object.entries(LENGTHS).map(([v, [n]]) => `<button data-a="len" data-id="${v}" ${+v === length() ? 'aria-current="true"' : ''}>${n}</button>`).join('')}</div>
-    <button class="main-btn" data-a="focus-start">${ic('play')}Start studying</button>
-    <p class="muted small row between"><span>${long(week).trim() || '0 min'} this week</span>${exam >= dayKey() ? `<span>Exam in ${gap(exam)} days</span>` : ''}</p></section>`;
+    <p class="muted small row between nowrap"><span class="clamp">${esc(topic)}</span>${exam >= dayKey() ? `<span>Exam in ${gap(exam)} days</span>` : ''}</p>
+    <div class="go row nowrap"><div class="seg three grow">${Object.entries(LENGTHS).map(([v, [n]]) => `<button data-a="len" data-id="${v}" ${+v === length() ? 'aria-current="true"' : ''}>${n}</button>`).join('')}</div><button class="main-btn" data-a="focus-start">${ic('play')}Start</button></div></section>`;
 }
 function pilotCards() {
-  const k = nextEx(), bar = (n, m, of) => `<div class="mini"><span>${n}</span><b>${hrs(m)} of ${of}</b><i style="--w:${Math.min(100, m / of / .6)}%"></i></div>`;
-  return `<div class="two dash-two">
-    <button class="box" data-a="goto" data-id="lessons"><span class="muted small meta">${ic('list', 16)}Next lesson</span><b>${k ? esc(EXER[k][1]) : 'All done'}</b></button>
-    <button class="box" data-a="goto" data-id="flying">${bar('Hours', flown(), 45)}${bar('Solo', flown(['solo', 'xc']), 10)}${bar('Cross-country', flown(['xc']), 5)}</button></div>`;
+  const bar = (n, m, of) => `<div class="mini"><span>${n}</span><b>${hrs(m)} of ${of}</b><i style="--w:${Math.min(100, m / of / .6)}%"></i></div>`;
+  return `<button class="box hours" data-a="goto" data-id="flying">${bar('Hours', flown(), 45)}${bar('Solo', flown(['solo', 'xc']), 10)}${bar('Cross-country', flown(['xc']), 5)}</button>`;
 }
+// A new line each day. All are old, well known sayings.
+const QUOTES = [
+  ['Well begun is half done.', 'Aristotle'], ['No great thing is created suddenly.', 'Epictetus'], ['While we are putting things off, life speeds by.', 'Seneca'],
+  ['Little strokes fell great oaks.', 'Benjamin Franklin'], ['Lost time is never found again.', 'Benjamin Franklin'], ['Diligence is the mother of good luck.', 'Benjamin Franklin'],
+  ['Energy and persistence conquer all things.', 'Benjamin Franklin'], ['Practice is the best of all instructors.', 'Publilius Syrus'],
+  ['First say what you would be, then do what you have to do.', 'Epictetus'], ['Waste no more time arguing what a good man should be. Be one.', 'Marcus Aurelius'],
+  ['He who has a why to live can bear almost any how.', 'Nietzsche'], ['Genius is one per cent inspiration and ninety-nine per cent perspiration.', 'Thomas Edison'],
+  ['It is possible to fly without motors, but not without knowledge and skill.', 'Wilbur Wright'], ['Fortune favours the bold.', 'Latin proverb']
+];
+const quote = () => { const [q, who] = QUOTES[Math.round(noon(dayKey()) / 864e5) % QUOTES.length]; return `<p class="quote muted small">${q} <span>${who}</span></p>`; };
 /* ---------- Weather: real reports for your airfield, from MET Norway. Kept on the device for 10 minutes. ---------- */
 const WXK = KEY + '-wx';
 let wxBusy = false, wxTry = 0;
@@ -1210,7 +1289,7 @@ async function loadWeather(id) {
     const last = async kind => { const r = await fetch(`https://api.met.no/weatherapi/tafmetar/1.0/${kind}.txt?icao=${id}`); if (!r.ok) throw Error('busy'); return (await r.text()).split('\n').filter(x => x.trim()).pop() || ''; };
     const [metar, taf] = await Promise.all([last('metar'), last('taf')]);
     localStorage.setItem(WXK, JSON.stringify({id, at:Date.now(), metar:metar.replace(/=$/, ''), taf:taf.replace(/=$/, '')}));
-    if (ui.tab === 'today' && !ui.focus && !midTyping()) render();
+    if (ui.tab === 'pilot' && !ui.focus && !midTyping()) render();
   } catch (e) {} finally { wxBusy = false; }
 }
 // The main parts of a report in plain words. The full report is shown under it.
@@ -1284,12 +1363,28 @@ function ahead() {
   const rows = (name, items) => items.length ? `<h2>${name}</h2>${items.map(e => `<button class="tile two-line" ${e.school ? 'data-a="tab" data-t="calendar"' : `data-a="ev" data-id="${esc(e.id)}"`}>${ic(name === 'Flying' ? 'plane' : 'calendar')}<span class="grow"><b>${esc(e.title)}</b><span class="muted small">${e.d <= T ? 'Today' : near(e.d)}${e.t ? ', ' + e.t : ''}</span></span></button>`).join('')}` : '';
   return rows('Flying', list.filter(e => e.kind === 'fly').slice(0, 3)) + rows('Coming up', list.filter(e => e.kind !== 'fly').slice(0, 3));
 }
+// Which sections Today shows, and in what order. Saved with your data, so it follows your account.
+const PARTS = {quote:'Quote of the day', plans:'Plans today', study:'Study', gym:'Gym', streaks:'Streaks', chair:'Chair flying', ahead:'Flying and coming up', hours:'Flight hours', quiz:'Practice question'};
+function homeLayout() {
+  const v = S.home || {}, known = a => (a || []).filter(k => Object.hasOwn(PARTS, k)), order = known(v.order);
+  return {order:[...order, ...Object.keys(PARTS).filter(k => !order.includes(k))], off:known(v.off)};
+}
+const saveHome = L => { S.home = L; save(); };
+function arrange(L) {
+  const on = L.order.filter(k => !L.off.includes(k));
+  return `<div class="log-bar"><button class="icon-btn" data-back aria-label="Back" data-a="arrange">${ic('left')}</button><h1>Edit Today</h1><button class="finish" data-back data-a="arrange">Done</button></div>
+  <p class="muted small">Hold a name and drag to move it.</p>
+  ${on.map((k, i) => `<section class="move-box part" data-i="${i}"><button class="move text-btn"><i>${ic('list')}</i>${PARTS[k]}</button><button class="icon-btn flat" data-a="part-off" data-id="${k}" aria-label="Remove ${PARTS[k]}">${ic('minus')}</button></section>`).join('')}
+  ${L.off.length ? `<h2>Removed</h2>${L.off.map(k => `<button class="tile" data-a="part-on" data-id="${k}">${ic('plus')}${PARTS[k]}</button>`).join('')}` : ''}`;
+}
 function today() {
   const ios = /iPhone|iPad/.test(navigator.userAgent), app = navigator.standalone || matchMedia('(display-mode: standalone)').matches, p = planFor(dayKey());
-  const head = `<header class="top row between"><div><h1>Today</h1><p>${dstr(Date.now(), {weekday:'long', day:'numeric', month:'long'})}</p></div>${p ? `<button class="icon-btn" data-a="day" data-id="" aria-label="Change plan">${ic('swap')}</button>` : ''}</header>`;
+  const head = `<header class="top row between"><p class="date">${dstr(Date.now(), {weekday:'long', day:'numeric', month:'long'})}</p>${p ? `<button class="icon-btn" data-a="day" data-id="" aria-label="Change plan">${ic('swap')}</button>` : ''}</header>`;
   const note = ios && !app ? '<div class="note"><p class="small">Tap Share, then Add to Home Screen. Anything you log in the browser will not move across.</p></div>' : '';
   const ask = needPlan() ? `<p class="muted small">Plans today?</p><div class="seg three plans">${Object.entries(DAYP).map(([v, n]) => `<button data-a="day" data-id="${v}">${ic({gym:'dumbbell', home:'home', out:'moon'}[v])}<span>${n}</span></button>`).join('')}</div>` : '';
-  return head + note + ask + studyCard() + gymRow() + streakCards() + ahead() + pilotCards() + weatherCard() + quizCard();
+  const L = homeLayout(), part = {quote, plans:() => ask, study:studyCard, gym:gymRow, streaks:streakCards, chair:chairCard, ahead, hours:pilotCards, quiz:quizCard};
+  if (ui.arrange) return arrange(L);
+  return head + note + L.order.filter(k => !L.off.includes(k)).map(k => part[k]()).join('') + `<button class="edit-home" data-a="arrange">${ic('sliders')}Edit</button>`;
 }
 const elapsed = () => { const s = Math.max(0, Math.floor((Date.now() - S.active.date) / 1000)); return (s >= 3600 ? Math.floor(s / 3600) + ':' + String(Math.floor(s / 60) % 60).padStart(2, '0') : Math.floor(s / 60)) + ':' + String(s % 60).padStart(2, '0'); };
 function liveStats() {
@@ -1426,7 +1521,7 @@ function settings() {
   if (ui.set === 'workout') return page('Workout', `<div class="group">${line('weight', 'Units', 'units', opt('kg', S.units, 'kg') + opt('lb', S.units, 'lb'))
     + line('target', 'Weekly goal', 'goal', [1,2,3,4,5,6,7].map(n => opt(n, S.goal, n)).join(''))
     + line('clock', 'Rest timer', 'rest', [[0,'Off'],[30,'30 sec'],[60,'1 min'],[90,'1 min 30'],[120,'2 min'],[180,'3 min']].map(([v, t]) => opt(v, S.rest, t)).join(''))}</div>`);
-  if (ui.set === 'fly') return page('Flying and study', `${group('Flying', `<label class="set-row">${ic('sun')}<span class="grow">Airfield code</span><input class="code" data-p="icao" maxlength="4" autocapitalize="characters" autocomplete="off" placeholder="ICAO" value="${esc(S.pilot.icao)}"></label>` + accountRows(true))}
+  if (ui.set === 'fly') return page('Flying and study', `${group('Flying', `<label class="set-row">${ic('sun')}<span class="grow">Airfield code</span><input class="code" data-p="icao" maxlength="4" autocapitalize="characters" autocomplete="off" placeholder="ICAO" value="${esc(S.pilot.icao)}"></label>` + accountRows(true) + tap('plane', 'Chair flying cards', 'data-a="cards"', `<span class="muted small">${S.drills.length || 'Add file'}</span>`))}<input type="file" id="cards" accept=".json,application/json" hidden>
   ${group('Study', line('clock', 'Suggested time', 'study-at', [...new Set(['08:00','13:00','17:00','18:00','19:00','20:00','21:00', S.study.t])].sort().map(x => opt(x, S.study.t, x)).join('')) + `<div class="set-row">${ic('calendar')}<span class="grow">Days off</span></div><div class="week-pick">${WEEK.map((n, i) => `<button data-a="off" data-id="${i}" aria-label="${n}" aria-pressed="${(S.study.off || []).includes(i)}">${n[0]}</button>`).join('')}</div>`)}`);
   if (ui.set === 'about') return page('About and data', `${group('Data', tap('up', 'Back up', 'data-a="backup"', `<span class="muted small">${S.backupAt ? dstr(S.backupAt) : 'Never'}</span>`)
     + tap('down2', 'Restore', 'data-a="restore"')
@@ -1445,7 +1540,7 @@ const WIDE = matchMedia('(min-width:900px) and (pointer:fine)');
 const SIDE = ['Workout', 'Back up your data', 'Exam deadline', 'Flight hours', 'Big steps', 'Plan my study', 'Body weight'];
 function widen() {
   const app = $('#app'), settings = ui.tab === 'settings';
-  const form = !!(ui.focus || ui.ev || ui.set || ui.pp || ui.subj || ui.edit || (ui.tab === 'fitness' && (ui.view || ui.pick || ui.ex || ui.routine || (ui.sub === 'train' && S.active))));
+  const form = !!(ui.focus || ui.ev || ui.set || ui.arrange || ui.pp || ui.subj || ui.edit || (ui.tab === 'fitness' && (ui.view || ui.pick || ui.ex || ui.routine || (ui.sub === 'train' && S.active))));
   app.dataset.tab = ui.tab; app.className = form ? 'form' : '';
   if (!WIDE.matches || form) return;
   const el = (tag, cls) => Object.assign(document.createElement(tag), {className:cls});
@@ -1465,7 +1560,7 @@ WIDE.addEventListener('change', () => { if (!typing()) render(); });
 // Each screen remembers how far down you were, so Back returns you there.
 const places = {};
 let shown = '';
-const screenKey = () => [ui.tab, ui.tab === 'fitness' ? ui.sub : ui.tab === 'calendar' ? calView() : '', ui.pp, ui.subj, ui.view, ui.ex, ui.edit, ui.pick, ui.ev, ui.focus, ui.routine, ui.set].map(x => x || '').join('|');
+const screenKey = () => [ui.tab, ui.tab === 'fitness' ? ui.sub : ui.tab === 'calendar' ? calView() : '', ui.pp, ui.subj, ui.view, ui.ex, ui.edit, ui.pick, ui.ev, ui.focus, ui.routine, ui.set, ui.arrange].map(x => x || '').join('|');
 // Remember which Today panels are open, so a refresh does not snap them shut.
 document.addEventListener('toggle', e => { const k = e.target.dataset?.k; if (k) (ui.open ||= {})[k] = e.target.open; }, true);
 const inWorkout = () => !!(S.active && !ui.min && !ui.focus && ui.tab === 'fitness' && ui.sub === 'train' && !ui.pick && !ui.ex && !ui.view);
@@ -1507,6 +1602,7 @@ function swipe(step) {
   const charts = [...document.querySelectorAll('#app [data-a=metric]')], next = charts.length && charts[charts.findIndex(b => b.hasAttribute('aria-current')) + step];
   if (next) { ui.metric = next.dataset.t; render(); slide($('#app .rchart'), step); return; }
   if (step < 0 && ui.home === screenKey()) { ui.home = null; ui.back = true; ACT.tab({t:'today'}); slide($('#app'), step); return; } // came from Today, so back to Today
+  if (ui.arrange) { if (step < 0) { ui.back = true; ui.arrange = null; render(true); slide($('#app'), step); } return; }
   if (ui.set || ui.pp || ui.subj || ui.edit || ui.view || ui.pick || ui.ex || ui.routine) { if (step > 0) return; ui.back = true; if (ui.set) ui.set = null; else if (ui.pick) ui.pick = null; else if (ui.view) ui.view = null; else if (ui.ex) ui.ex = null; else if (ui.subj) ui.subj = null; else if (ui.pp || ui.edit) ui.pp = ui.edit = null; else ui.routine = null; } // swipe right goes back
   else {
     const part = ui.tab === 'calendar' ? calView() : ui.sub;
@@ -1558,6 +1654,7 @@ function holdEnd() {
   if (!sorting) return;
   const order = [...document.querySelectorAll('.move-box')].map(b => +b.dataset.i);
   sorting = null; noClick = Date.now() + 400; document.body.classList.remove('sorting');
+  if (ui.arrange) { const L = homeLayout(), on = L.order.filter(k => !L.off.includes(k)); saveHome({order:[...order.map(i => on[i]), ...L.off], off:L.off}); return render(); }
   const list = ui.edit ? W() : S.active; list.ex = order.map(i => list.ex[i]); save(); render();
 }
 document.addEventListener('touchstart', e => {
@@ -1651,6 +1748,12 @@ async function restore(file) {
   if (await ask(`Replace what is ${C.uid ? 'on all your devices' : 'on this device'} with this backup? It has ${d.log.length} workouts, ${d.events.length} events and ${d.pilot.flights.length} flight entries.`, 'Restore backup')) { S = d; restEnd = 0; save(); render(true); toast('Backup restored.'); }
 }
 
+async function loadCards(file) {
+  let c; try { c = cleanDrills(JSON.parse(await file.text()).drills); } catch (e) { c = []; }
+  if (!c.length) return toast('That file has no chair flying cards.');
+  S.drills = c; save(); render(); toast(c.length + ' cards added.');
+}
+
 /* ---------- Taps ---------- */
 function addExercise(name, type) {
   if (ui.pick === 'workout') { const l = lastTime({name, type}), from = l ? l.sets : [{w:null, r:null}]; S.active.ex.push({id:uid(), name, type, sets:from.map(t => ({w:null, r:null, done:false, ...(t.k ? {k:t.k} : {})})), target:10}); }
@@ -1663,8 +1766,12 @@ function fillSet(d, t) {
 }
 const ACT = {
   set(d) { ui.set = d.id || null; render(true); },
+  chair() { const k = dayKey(); S.chair = S.chair.includes(k) ? S.chair.filter(x => x !== k) : [...S.chair, k]; save(); render(); },
+  arrange() { ui.arrange = !ui.arrange; render(true); },
+  'part-off'(d) { const L = homeLayout(); L.off.push(d.id); saveHome(L); render(); },
+  'part-on'(d) { const L = homeLayout(); saveHome({order:[...L.order.filter(k => k !== d.id), d.id], off:L.off.filter(k => k !== d.id)}); render(); },
   look(d) { setLook(d.t); render(); },
-  tab(d) { rec?.abort(); ui.focus = false; ui.tab = d.t; ui.edit = ui.pp = ui.subj = ui.ev = ui.view = ui.pick = ui.ex = ui.routine = null; ui.set = d.set || null; if (d.t === 'fitness') ui.sub = 'train'; ui.min = !!S.active; render(true); },
+  tab(d) { rec?.abort(); ui.focus = false; ui.tab = d.t; ui.edit = ui.pp = ui.subj = ui.ev = ui.view = ui.pick = ui.ex = ui.routine = ui.arrange = null; ui.set = d.set || null; if (d.t === 'fitness') ui.sub = 'train'; ui.min = !!S.active; render(true); },
   // Back to the page you were on, with the workout waiting in the bar above the menu.
   hide() { const f = ui.from || {tab:'fitness', sub:'train'}; Object.assign(ui, f, {min:true, ex:null, view:null, pick:null, edit:null}); ui.back = true; render(true); },
   resume() { Object.assign(ui, {tab:'fitness', sub:'train', min:false, ex:null, view:null, pick:null, edit:null, pp:null, subj:null, ev:null, focus:false}); render(true); },
@@ -1773,6 +1880,7 @@ const ACT = {
   async 'cut-log'(d) { if (await ask('Delete this past workout?', 'Delete')) { S.log = S.log.filter(l => l.id !== d.id); ui.view = null; save(); render(true); } },
   'cut-body'() { S.body.pop(); save(); render(); },
   backup, restore() { $('#file').click(); },
+  cards() { $('#cards').click(); },
   async wipe() { if (await ask((C.uid ? 'Delete everything in this app from ALL your devices?' : 'Delete everything in this app from this device?') + ' That means workouts, calendar and pilot data. Google Calendar is not touched. You cannot undo this.', 'Delete everything')) { localStorage.removeItem(TK); F = null; keepFocus(); S = fresh(); restEnd = 0; tickRest(); save(); ui = {tab:'today', sub:'train', edit:null, subj:null, ev:null, ex:null, view:null, pick:null, metric:'top', more:20}; render(true); } }
 };
 document.addEventListener('click', e => {
@@ -1799,6 +1907,7 @@ document.addEventListener('input', e => {
 });
 document.addEventListener('change', e => {
   const t = e.target, d = t.dataset, p = d.p;
+  if (t.id === 'cards') { if (t.files[0]) loadCards(t.files[0]); t.value = ''; return; }
   if (t.id === 'file') { if (t.files[0]) restore(t.files[0]); t.value = ''; return; }
   // First time doing an exercise: copy the weight down to the sets below.
   if (d.f === 'w' && S.active && !lastTime(S.active.ex[d.i])) { const s = S.active.ex[d.i].sets; for (let j = +d.j + 1; j < s.length; j++) if (s[j].w == null && !s[j].done) { s[j].w = s[d.j].w; $(`[data-f=w][data-i="${d.i}"][data-j="${j}"]`).value = show(s[j].w); } save(); }
