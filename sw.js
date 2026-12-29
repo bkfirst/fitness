@@ -1,6 +1,6 @@
 // Keeps a copy of the app on the phone so it opens with no signal.
 // Keep the number the same as VERSION in index.html.
-const CACHE = 'fitness-v34';
+const CACHE = 'fitness-v35';
 const FILES = ['./', 'index.html', 'manifest.webmanifest', 'lexend.woff2', 'apple-touch-icon.png', 'icon-v2-180.png', 'icon-v2-512.png',
   ...['bicep-curl', 'cable-hammer-curl', 'cable-lateral-raise', 'cable-overhead-tricep-extension', 'cable-reverse-fly', 'chest-supported-machine-row', 'db-bench-press', 'ez-bar-curl', 'lat-pulldown', 'lateral-raise', 'leg-extension', 'leg-press', 'machine-calf-raise', 'machine-preacher-curl', 'machine-shoulder-press', 'pec-deck', 'romanian-deadlift', 'seated-cable-row', 'seated-leg-curl', 'smith-machine-incline-bench-press', 'squat', 'tricep-pushdown','barbell-preacher-curl', 'cable-curl', 'chest-press-machine', 'incline-db-press', 'seated-db-press'].map(n => `ex/${n}.webp`)];
 self.addEventListener('install', e => {

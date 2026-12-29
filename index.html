@@ -442,7 +442,7 @@ const KIND = {event:'Event', study:'Study', fly:'Flying lesson'};
 const UNIT = {weight:'reps', reps:'reps', secs:'sec', mins:'min'};
 const PLATES = ['red','blue','yellow','green'];
 const KEY = 'fitness-tracker';
-const VERSION = 34; // keep the same as CACHE in sw.js
+const VERSION = 35; // keep the same as CACHE in sw.js
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -1299,12 +1299,19 @@ function streakCards() {
   const box = (id, icon, name, big, note, warn) => `<button class="box" data-a="streak" data-id="${id}"><span class="muted small meta">${ic(icon, 16)}${name}</span><b class="big">${big}</b><span class="small ${warn ? 'warn' : 'muted'}">${note}</span></button>`;
   return `<div class="two dash-two">${box('gym', 'dumbbell', 'Gym streak', plural(g.n, 'workout'), gymNote, g.n && g.by === k && g.last !== k)}${box('study', 'clock', 'Study streak', plural(st, 'day'), studyNote, st && !studied(k))}</div>`;
 }
+// The Study card lists what you are studying. With nothing marked, it lists what you have not passed.
+function studyPick() {
+  const all = Object.keys(SUBJ), on = all.filter(k => S.pilot.subj[k].status === 'study'), left = all.filter(k => S.pilot.subj[k].status !== 'pass');
+  const list = on.length ? on : left.length ? left : all, n = nextTopic();
+  const subj = list.includes(ui.subjNow) ? ui.subjNow : n && list.includes(n.subj) ? n.subj : list[0];
+  return {list, subj, topic:n && n.subj === subj ? n.topic : topicsLeft(subj)[0] || 'Practice questions'};
+}
 function studyCard() {
   if (F) return '<section class="card"><h3>Study timer is on</h3><button class="main-btn" data-a="focus">Back to timer</button></section>';
-  const t = nextTopic(), subj = ui.subjNow || (t ? t.subj : 'law'), topic = t && t.subj === subj ? t.topic : topicsLeft(subj)[0] || 'Practice questions';
+  const {list, subj, topic} = studyPick();
   const exam = S.pilot.subj[subj].exam;
   return `<section class="ex routine study"><p class="muted small meta">${ic('clock', 16)}${suggestion()}</p>
-    <select data-p="study-subj" aria-label="Subject">${Object.entries(SUBJ).map(([k, v]) => `<option value="${k}" ${k === subj ? 'selected' : ''}>${v[0]}</option>`).join('')}</select>
+    <select data-p="study-subj" aria-label="Subject">${list.map(k => `<option value="${k}" ${k === subj ? 'selected' : ''}>${SUBJ[k][0]}</option>`).join('')}</select>
     <p class="muted small row between nowrap"><span class="clamp">${esc(topic)}</span>${exam >= dayKey() ? `<span>Exam in ${gap(exam)} days</span>` : ''}</p>
     <div class="go row nowrap"><div class="seg three grow">${Object.entries(LENGTHS).map(([v, [n]]) => `<button data-a="len" data-id="${v}" ${+v === length() ? 'aria-current="true"' : ''}>${n}</button>`).join('')}</div><button class="main-btn" data-a="focus-start">${ic('play')}Start</button></div></section>`;
 }
@@ -1878,7 +1885,7 @@ const ACT = {
   len(d) { ui.len = +d.id; render(); },
   goto(d) { ui.tab = 'pilot'; ui.pp = d.id; render(true); },
   answer(d) { localStorage.setItem(KEY + '-quiz', JSON.stringify({d:dayKey(), i:+d.id})); render(); },
-  'focus-start'() { const n = nextTopic(), subj = ui.subjNow || (n ? n.subj : 'law'), t = n && n.subj === subj ? n : {subj, topic:topicsLeft(subj)[0] || 'Practice questions'}, blocks = LENGTHS[length()][1].slice(); F = {...t, blocks, i:0, rest:false, end:Date.now() + blocks[0] * 60000}; keepFocus();
+  'focus-start'() { const n = nextTopic(), {subj, topic} = studyPick(), t = n && n.subj === subj ? n : {subj, topic}, blocks = LENGTHS[length()][1].slice(); F = {...t, blocks, i:0, rest:false, end:Date.now() + blocks[0] * 60000}; keepFocus();
     try { audio = audio || new (window.AudioContext || webkitAudioContext)(); audio.resume(); } catch (e) {}
     try { if (Notification.permission === 'default') Notification.requestPermission(); } catch (e) {}
     ui.focus = true; awake(); render(true); },
