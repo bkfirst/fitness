@@ -205,6 +205,7 @@ textarea{width:100%;background:var(--surface);border:1.5px solid var(--line);bor
 .box{display:block;width:100%;background:var(--surface);border-radius:14px;padding:10px 14px;margin:0 0 10px;text-align:left;box-shadow:var(--shadow)}
 .box>b,summary>b{display:block;font-weight:600}
 .date{font-size:20px;font-weight:600}
+.tile.sel{outline:2px solid var(--link);outline-offset:-2px}.pair{display:grid;grid-template-columns:1fr 1fr;gap:10px}.pair button{margin:0;width:100%}
 .edit-home{display:flex;align-items:center;gap:8px;margin:14px auto 0;padding:0 20px;border-radius:22px;font-weight:600}
 .move-box.part{display:flex;align-items:center;background:var(--surface);border-radius:14px;padding:6px 8px 6px 12px;margin-bottom:8px}body.sorting .move-box.part{padding:6px 8px 6px 12px}
 .quote{margin:-6px 0 12px;font-style:italic}.quote span{font-style:normal;white-space:nowrap;opacity:.7;margin-left:4px}
@@ -442,7 +443,7 @@ const KIND = {event:'Event', study:'Study', fly:'Flying lesson'};
 const UNIT = {weight:'reps', reps:'reps', secs:'sec', mins:'min'};
 const PLATES = ['red','blue','yellow','green'];
 const KEY = 'fitness-tracker';
-const VERSION = 36; // keep the same as CACHE in sw.js
+const VERSION = 37; // keep the same as CACHE in sw.js
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -475,7 +476,7 @@ function life(d) {
     school:{id:schoolId((d.school || {}).id), list:((d.school || {}).list || []).filter(b => isDay(b.d)).map(b => ({id:String(b.id).slice(0, 200), title:String(b.title || 'Booking').slice(0, 200), d:b.d, e:isDay(b.e) > b.d ? b.e : '', t:isTime(b.t), m:int(b.m, 5, 1440, 60), where:String(b.where || '').slice(0, 120), kind:'fly', school:true}))},
     study:{n:int((d.study || {}).n, 1, 7, 3), t:isTime((d.study || {}).t) || '19:00', m:int((d.study || {}).m, 15, 240, 45), ...(((d.study || {}).off || []).length ? {off:[0, 1, 2, 3, 4, 5, 6].filter(i => d.study.off.includes(i))} : {})},
     sessions:(d.sessions || []).filter(x => +x.date).map(x => ({id:String(x.id || uid()), date:+x.date, subj:SUBJ[x.subj] ? x.subj : '', topic:String(x.topic || '').slice(0, 80), mins:int(x.mins, 1, 600, 1), q:int(x.q, 0, 999, 0), wrong:int(x.wrong, 0, 999, 0), note:String(x.note || '').slice(0, 600)})).sort((a, b) => a.date - b.date),
-    days:(d.days || []).filter(x => isDay(x.d) && DAYP[x.p]).map(x => ({d:x.d, p:x.p})).sort((a, b) => a.d < b.d ? -1 : 1)
+    days:(d.days || []).filter(x => isDay(x.d) && DAYP[x.p]).map(x => ({d:x.d, p:x.p, ...(x.w ? {w:String(x.w).slice(0, 60)} : {})})).sort((a, b) => a.d < b.d ? -1 : 1)
   };
 }
 const cleanSession = s => ({id:String(s.id || uid()), wid:String(s.wid || ''), name:String(s.name ?? 'Workout').slice(0, 80), color:PLATES.includes(s.color) ? s.color : 'blue', date:+s.date || Date.now(),
@@ -557,6 +558,15 @@ const nextUp = () => {
   for (let i = S.log.length; i-- && at < 0;) at = main.findIndex(w => w.id === S.log[i].wid);
   return main.length ? S.plan.indexOf(main[(at + 1) % main.length]) : S.plan.length ? 0 : -1;
 };
+// The workout for today: the one you chose, or the next in your order. null means an empty workout.
+const chosen = () => (S.days.find(x => x.d === dayKey()) || {}).w || '';
+const todayPick = () => chosen() === 'empty' ? null : S.plan.find(w => w.id === chosen()) || S.plan[nextUp()] || null;
+// The two routines that come after one, in your order. An extra day does not change the order.
+function after(w) {
+  const main = S.plan.filter(x => !isExtra(x)); if (main.length < 2) return '';
+  const at = main.indexOf(w), from = at < 0 ? main.indexOf(S.plan[nextUp()]) - 1 : at;
+  return [1, 2].map(i => main[(from + i + main.length) % main.length]).filter((x, i, a) => x && a.indexOf(x) === i && x !== w).map(x => x.name).join(', then ');
+}
 // A ready-made muscle building plan, added only when you tap it. Names match Hevy, so old weights carry over.
 const PPL = [
   ['ppl-push', 'Push', [['Incline Bench Press (Smith Machine)', 4, 8], ['Bench Press (Dumbbell)', 3, 10], ['Seated Shoulder Press (Machine)', 3, 10], ['Butterfly (Pec Deck)', 3, 12], ['Lateral Raise (Dumbbell)', 4, 15], ['Triceps Rope Pushdown', 3, 12], ['Overhead Triceps Extension (Cable)', 3, 12]]],
@@ -581,7 +591,7 @@ function known() {
   return m;
 }
 function routines() {
-  const ni = nextUp(), p = planFor(dayKey()), off = p === 'home' || p === 'out'; // said no gym today
+  const ni = S.plan.indexOf(todayPick()), p = planFor(dayKey()), off = p === 'home' || p === 'out'; // said no gym today
   return `${off ? `<p class="tile quiet">${ic('moon')}Rest day planned. You can still train.</p>` : ''}<button class="tile" data-a="start-empty">${ic('plus')}Start empty workout</button>
   <h2>Routines</h2>${hasPPL() ? '' : `<button class="tile" data-a="add-ppl">${ic('dumbbell')}Add push, pull, legs plan</button>`}<div class="two"><button class="tile" data-a="add-workout">${ic('clipboard')}New routine</button><button class="tile" data-a="sub" data-t="exercises">${ic('search')}Exercises</button></div>
   ${S.plan.map((w, i) => `<section class="ex routine"><div class="row between nowrap"><h3 data-a="routine" data-id="${esc(w.id)}">${esc(w.name)}${i === ni ? '<i class="next-dot" title="Next up"></i>' : ''}</h3><button class="icon-btn flat" data-a="edit" data-id="${esc(w.id)}" aria-label="Edit ${esc(w.name)}">${ic('more')}</button></div>
@@ -1239,9 +1249,27 @@ function studyLog() {
 
 /* ---------- Today ---------- */
 // Only what matters today. A part with nothing in it is left out.
-const needPlan = () => !planFor(dayKey()) && !booked(dayKey());
+const dayType = k => booked(k) ? 'fly' : dayOff(k) ? 'off' : 'work';
+const needPlan = () => !planFor(dayKey()) && dayType(dayKey()) === 'work'; // the three choices are about getting home from work
+// One line under the date: what kind of day it is.
+function dayLine() {
+  const k = dayKey(), p = planFor(k), t = dayType(k);
+  if (t === 'fly') return 'Flying day. Keep the rest light.';
+  if (t === 'off') return studied(k) ? 'Day off.' : 'Day off. Study first.';
+  return p ? 'Work day. ' + DAYP[p] + '.' : 'Work day. Plans tonight?';
+}
+// Your own order, with small moves to suit the day: flying first on a flying day, and the gym after study unless you go straight from work.
+function dayOrder(ks) {
+  const k = dayKey(), t = dayType(k), out = [...ks], has = x => out.includes(x), put = (x, at) => { out.splice(out.indexOf(x), 1); out.splice(at(), 0, x); };
+  if (t === 'fly' && has('ahead')) put('ahead', () => out[0] === 'quote' ? 1 : 0);
+  if (has('gym') && has('study')) {
+    if (t === 'work' && planFor(k) === 'gym') { if (out.indexOf('gym') > out.indexOf('study')) put('gym', () => out.indexOf('study')); }
+    else if (out.indexOf('gym') < out.indexOf('study')) put('gym', () => out.indexOf('study') + 1);
+  }
+  return out;
+}
 const LENGTHS = {25:['25 min', [25]], 60:['1 hr', [25, 25]], 120:['2 hr', [25, 25, 25, 25]]};
-const length = () => ui.len || (todayPlan().blocks.length > 1 ? 60 : 25);
+const length = () => ui.len || (todayPlan().blocks.length < 2 ? 25 : dayType(dayKey()) === 'off' ? 120 : 60);
 const nextEx = () => { const flown = new Set(S.pilot.lessons.flatMap(l => l.ex)); return Object.keys(EXER).find(k => !flown.has(k) && !S.pilot.ex.includes(k)); };
 const flown = kinds => S.pilot.flights.filter(f => !kinds || kinds.includes(f.kind)).reduce((a, f) => a + f.m, 0);
 // A suggestion, not a booking. Nothing has to be in the calendar to study.
@@ -1250,7 +1278,8 @@ function suggestion() {
   if (studied(k)) return studied(k) + ' min done today';
   if (booked(k)) return 'Flying today. A short session is enough.';
   if (planFor(k) === 'out') return 'Away tonight. 25 minutes is enough.';
-  return dayOff(k) ? 'Day off. Study when it suits you.' : `Work day. Try ${S.study.t} to ${end}.`;
+  if (dayOff(k)) return new Date().getHours() < 12 ? 'Best done this morning' : 'Any time today';
+  return `${planFor(k) === 'gym' && !trained(k) ? 'After the gym. ' : ''}Try ${S.study.t} to ${end}.`;
 }
 // Gym streak: it carries on while each workout comes within 4 days of the one before. The 4th day is the last chance.
 function gymStreak() {
@@ -1418,9 +1447,27 @@ function gymRow() {
   const k = dayKey(), card = (title, sub, btn) => `<section class="ex routine"><h3>${title}</h3><p class="muted clamp">${sub}</p>${btn}</section>`;
   if (S.active) return ''; // the bar above the menu is the way back in
   if (trained(k)) return `<p class="tile quiet">${ic('dumbbell')}Gym done</p>`;
-  if (planFor(k) !== 'gym' || booked(k)) return '';
-  const nx = S.plan[nextUp()], n = S.log.filter(l => l.date >= weekStart()).length;
-  return card(esc(nx ? nx.name : 'Empty workout'), nx && isExtra(nx) ? `${n} done this week. Only if you can.` : `${n} of ${S.goal} this week`, `<button class="main-btn" ${nx ? `data-a="start" data-id="${esc(nx.id)}"` : 'data-a="start-empty"'}>${ic('play')}Start workout</button>`);
+  if (booked(k)) return '';
+  if (dayOff(k) && !planFor(k)) return card('Gym today?', 'Only if you have time', `<div class="pair"><button class="line-btn" data-a="pick-day" data-id="pick">Yes, pick one</button><button class="line-btn" data-a="day" data-id="home">Not today</button></div>`);
+  if (planFor(k) !== 'gym') return '';
+  const w = todayPick(), n = S.log.filter(l => l.date >= weekStart()).length;
+  return card(esc(w ? w.name : 'Empty workout'), `${chosen() ? 'Your pick' : w && isExtra(w) ? 'Only if you have time' : 'Up next'}. ${n} of ${S.goal} this week`,
+    `<div class="pair"><button class="main-btn" ${w ? `data-a="start" data-id="${esc(w.id)}"` : 'data-a="start-empty"'}>${ic('play')}Start</button><button class="line-btn" data-a="pick-day" data-id="pick">Change</button></div>`);
+}
+// Choose today's workout, or change the order they come round in.
+function choosePage() {
+  const back = (to, t) => `<button class="icon-btn" data-back aria-label="Back" data-a="pick-day" data-id="${to}">${ic('left')}</button><h1>${t}</h1>`;
+  if (ui.choose === 'order') return `${back('pick', 'Workout order')}<p class="muted small">Hold a name and drag to move it. The top one follows the bottom one.</p>
+  ${S.plan.map((w, i) => `<section class="move-box part" data-i="${i}"><button class="move text-btn"><i>${ic('list')}</i>${esc(w.name)}</button></section>`).join('')}`;
+  const w = todayPick(), next = S.plan[nextUp()], then = after(w);
+  const last = x => { const l = [...S.log].reverse().find(l => l.wid === x.id); if (!l) return 'Not done yet'; const d = -gap(dayKey(new Date(l.date))); return d < 1 ? 'Done today' : d === 1 ? 'Last done yesterday' : 'Last done ' + dstr(l.date, d < 7 ? {weekday:'long'} : {day:'numeric', month:'short'}); };
+  const opt = (id, name, sub, on) => `<button class="tile two-line${on ? ' sel' : ''}" data-a="choose-w" data-id="${esc(id)}" aria-pressed="${on}"><span class="grow"><b>${esc(name)}</b><span class="muted small">${sub}</span></span></button>`;
+  return `${back('', 'What are you training?')}
+  ${S.plan.map(x => opt(x.id, x.name, (x === next ? 'Up next. ' : isExtra(x) ? 'If you have time. ' : '') + last(x), x === w)).join('')}
+  ${opt('empty', 'Something else', 'Empty workout', !w)}
+  ${then ? `<div class="card"><h3>After this</h3><p class="muted">${esc(then)}</p></div>` : ''}
+  <button class="main-btn" ${w ? `data-a="start" data-id="${esc(w.id)}"` : 'data-a="start-empty"'}>${ic('play')}Start ${w ? esc(w.name) : 'empty workout'}</button>
+  ${S.plan.length > 1 ? `<button class="line-btn wide" data-a="pick-day" data-id="order">Change the order</button>` : ''}`;
 }
 // Flying and other events in the next 2 weeks.
 function ahead() {
@@ -1445,13 +1492,14 @@ function arrange(L) {
 }
 function today() {
   const ios = /iPhone|iPad/.test(navigator.userAgent), app = navigator.standalone || matchMedia('(display-mode: standalone)').matches, p = planFor(dayKey());
-  const head = `<header class="top row between"><p class="date">${dstr(Date.now(), {weekday:'long', day:'numeric', month:'long'})}</p>${p ? `<button class="icon-btn" data-a="day" data-id="" aria-label="Change plan">${ic('swap')}</button>` : ''}</header>`;
+  const head = `<header class="top row between"><div><p class="date">${dstr(Date.now(), {weekday:'long', day:'numeric', month:'long'})}</p><p class="small">${dayLine()}</p></div>${p ? `<button class="icon-btn" data-a="day" data-id="" aria-label="Change plan">${ic('swap')}</button>` : ''}</header>`;
   const note = ios && !app ? '<div class="note"><p class="small">Tap Share, then Add to Home Screen. Anything you log in the browser will not move across.</p></div>' : '';
-  const ask = needPlan() ? `<p class="muted small">Plans today?</p><div class="seg three plans">${Object.entries(DAYP).map(([v, n]) => `<button data-a="day" data-id="${v}">${ic({gym:'dumbbell', home:'home', out:'moon'}[v])}<span>${n}</span></button>`).join('')}</div>` : '';
+  const ask = needPlan() ? `<div class="seg three plans">${Object.entries(DAYP).map(([v, n]) => `<button data-a="day" data-id="${v}">${ic({gym:'dumbbell', home:'home', out:'moon'}[v])}<span>${n}</span></button>`).join('')}</div>` : '';
   const L = homeLayout(), part = {quote, plans:() => ask, study:studyCard, gym:gymRow, streaks:streakCards, chair:chairCard, ahead, hours:pilotCards, quiz:quizCard};
   if (ui.streak) return streakPage();
   if (ui.arrange) return arrange(L);
-  return head + note + L.order.filter(k => !L.off.includes(k)).map(k => part[k]()).join('') + `<button class="edit-home" data-a="arrange">${ic('sliders')}Edit</button>`;
+  if (ui.choose) return choosePage();
+  return head + note + dayOrder(L.order.filter(k => !L.off.includes(k))).map(k => part[k]()).join('') + `<button class="edit-home" data-a="arrange">${ic('sliders')}Edit</button>`;
 }
 const elapsed = () => { const s = Math.max(0, Math.floor((Date.now() - S.active.date) / 1000)); return (s >= 3600 ? Math.floor(s / 3600) + ':' + String(Math.floor(s / 60) % 60).padStart(2, '0') : Math.floor(s / 60)) + ':' + String(s % 60).padStart(2, '0'); };
 function liveStats() {
@@ -1607,7 +1655,7 @@ const WIDE = matchMedia('(min-width:900px) and (pointer:fine)');
 const SIDE = ['Workout', 'Back up your data', 'Exam deadline', 'Flight hours', 'Big steps', 'Plan my study', 'Body weight'];
 function widen() {
   const app = $('#app'), settings = ui.tab === 'settings';
-  const form = !!(ui.focus || ui.ev || ui.set || ui.arrange || ui.streak || ui.pp || ui.subj || ui.edit || (ui.tab === 'fitness' && (ui.view || ui.pick || ui.ex || ui.routine || (ui.sub === 'train' && S.active))));
+  const form = !!(ui.focus || ui.ev || ui.set || ui.arrange || ui.choose || ui.streak || ui.pp || ui.subj || ui.edit || (ui.tab === 'fitness' && (ui.view || ui.pick || ui.ex || ui.routine || (ui.sub === 'train' && S.active))));
   app.dataset.tab = ui.tab; app.className = form ? 'form' : '';
   if (!WIDE.matches || form) return;
   const el = (tag, cls) => Object.assign(document.createElement(tag), {className:cls});
@@ -1627,7 +1675,7 @@ WIDE.addEventListener('change', () => { if (!typing()) render(); });
 // Each screen remembers how far down you were, so Back returns you there.
 const places = {};
 let shown = '';
-const screenKey = () => [ui.tab, ui.tab === 'fitness' ? ui.sub : ui.tab === 'calendar' ? calView() : '', ui.pp, ui.subj, ui.view, ui.ex, ui.edit, ui.pick, ui.ev, ui.focus, ui.routine, ui.set, ui.arrange, ui.streak].map(x => x || '').join('|');
+const screenKey = () => [ui.tab, ui.tab === 'fitness' ? ui.sub : ui.tab === 'calendar' ? calView() : '', ui.pp, ui.subj, ui.view, ui.ex, ui.edit, ui.pick, ui.ev, ui.focus, ui.routine, ui.set, ui.arrange, ui.choose, ui.streak].map(x => x || '').join('|');
 // Remember which Today panels are open, so a refresh does not snap them shut.
 document.addEventListener('toggle', e => { const k = e.target.dataset?.k; if (k) (ui.open ||= {})[k] = e.target.open; }, true);
 const inWorkout = () => !!(S.active && !ui.min && !ui.focus && ui.tab === 'fitness' && ui.sub === 'train' && !ui.pick && !ui.ex && !ui.view);
@@ -1670,6 +1718,7 @@ function swipe(step) {
   if (next) { ui.metric = next.dataset.t; render(); slide($('#app .rchart'), step); return; }
   if (step < 0 && ui.home === screenKey()) { ui.home = null; ui.back = true; ACT.tab({t:'today'}); slide($('#app'), step); return; } // came from Today, so back to Today
   if (ui.streak) { if (step < 0) { ui.back = true; ui.streak = null; render(true); slide($('#app'), step); } return; }
+  if (ui.choose) { if (step < 0) { ui.back = true; ui.choose = ui.choose === 'order' ? 'pick' : null; render(true); slide($('#app'), step); } return; }
   if (ui.arrange) { if (step < 0) { ui.back = true; ui.arrange = null; render(true); slide($('#app'), step); } return; }
   if (ui.set || ui.pp || ui.subj || ui.edit || ui.view || ui.pick || ui.ex || ui.routine) { if (step > 0) return; ui.back = true; if (ui.set) ui.set = null; else if (ui.pick) ui.pick = null; else if (ui.view) ui.view = null; else if (ui.ex) ui.ex = null; else if (ui.subj) ui.subj = null; else if (ui.pp || ui.edit) ui.pp = ui.edit = null; else ui.routine = null; } // swipe right goes back
   else {
@@ -1723,6 +1772,7 @@ function holdEnd() {
   const order = [...document.querySelectorAll('.move-box')].map(b => +b.dataset.i);
   sorting = null; noClick = Date.now() + 400; document.body.classList.remove('sorting');
   if (ui.arrange) { const L = homeLayout(), on = L.order.filter(k => !L.off.includes(k)); saveHome({order:[...order.map(i => on[i]), ...L.off], off:L.off}); return render(); }
+  if (ui.choose === 'order') { S.plan = order.map(i => S.plan[i]); save(); return render(); }
   const list = ui.edit ? W() : S.active; list.ex = order.map(i => list.ex[i]); save(); render();
 }
 document.addEventListener('touchstart', e => {
@@ -1837,11 +1887,13 @@ const ACT = {
   chair() { const k = dayKey(); S.chair = S.chair.includes(k) ? S.chair.filter(x => x !== k) : [...S.chair, k]; save(); render(); },
   streak(d) { ui.streak = d.id || null; ui.streakM = null; render(true); },
   'streak-month'(d) { const x = noon((ui.streakM || dayKey().slice(0, 7)) + '-01'); x.setMonth(x.getMonth() + +d.t); ui.streakM = dayKey(x).slice(0, 7); render(); },
+  'pick-day'(d) { ui.choose = d.id || null; render(true); },
+  'choose-w'(d) { const k = dayKey(); S.days = S.days.filter(x => x.d !== k).concat({d:k, p:'gym', w:d.id}); save(); render(); },
   arrange() { ui.arrange = !ui.arrange; render(true); },
   'part-off'(d) { const L = homeLayout(); L.off.push(d.id); saveHome(L); render(); },
   'part-on'(d) { const L = homeLayout(); saveHome({order:[...L.order.filter(k => k !== d.id), d.id], off:L.off.filter(k => k !== d.id)}); render(); },
   look(d) { setLook(d.t); render(); },
-  tab(d) { rec?.abort(); ui.focus = false; ui.tab = d.t; ui.edit = ui.pp = ui.subj = ui.ev = ui.view = ui.pick = ui.ex = ui.routine = ui.arrange = ui.streak = null; ui.set = d.set || null; if (d.t === 'fitness') ui.sub = 'train'; ui.min = !!S.active; render(true); },
+  tab(d) { rec?.abort(); ui.focus = false; ui.tab = d.t; ui.edit = ui.pp = ui.subj = ui.ev = ui.view = ui.pick = ui.ex = ui.routine = ui.arrange = ui.choose = ui.streak = null; ui.set = d.set || null; if (d.t === 'fitness') ui.sub = 'train'; ui.min = !!S.active; render(true); },
   // Back to the page you were on, with the workout waiting in the bar above the menu.
   hide() { const f = ui.from || {tab:'fitness', sub:'train'}; Object.assign(ui, f, {min:true, ex:null, view:null, pick:null, edit:null}); ui.back = true; render(true); },
   resume() { Object.assign(ui, {tab:'fitness', sub:'train', min:false, ex:null, view:null, pick:null, edit:null, pp:null, subj:null, ev:null, focus:false}); render(true); },
@@ -1876,9 +1928,9 @@ const ACT = {
     if (!w.ex.length) { ui.tab = 'fitness'; ui.sub = 'train'; ui.edit = w.id; render(true); return toast('Add an exercise first.'); }
     S.active = {id:uid(), wid:w.id, name:w.name, color:colorOf(i), date:Date.now(), ex:w.ex.map(x => { const l = lastTime(x);
       return {...x, sets:Array.from({length:x.sets}, (_, j) => { const p = l && l.sets[Math.min(j, l.sets.length - 1)]; return {w:null, r:null, done:false, ...(p && p.k ? {k:p.k} : {})}; })}; })};
-    ui.tab = 'fitness'; ui.sub = 'train'; ui.edit = null; ui.min = false; save(); awake(); render(true);
+    ui.tab = 'fitness'; ui.sub = 'train'; ui.edit = ui.choose = null; ui.min = false; save(); awake(); render(true);
   },
-  'start-empty'() { const h = new Date().getHours(); S.active = {id:uid(), wid:'', name:(h < 12 ? 'Morning' : h < 18 ? 'Afternoon' : 'Evening') + ' workout', color:'blue', date:Date.now(), ex:[]}; ui.min = false; save(); awake(); render(true); },
+  'start-empty'() { const h = new Date().getHours(); S.active = {id:uid(), wid:'', name:(h < 12 ? 'Morning' : h < 18 ? 'Afternoon' : 'Evening') + ' workout', color:'blue', date:Date.now(), ex:[]}; ui.choose = null; ui.min = false; save(); awake(); render(true); },
   kind(d) { const t = S.active.ex[d.i].sets[d.j], next = {undefined:'w', w:'f', f:'d'}[t.k]; if (next) t.k = next; else delete t.k; save(); render(); },
   view(d) { ui.view = d.id || null; render(true); },
   exercise(d) { ui.ex = d.id || null; ui.view = null; ui.metric = 'top'; if (S.active && d.id) ui.sub = 'train'; render(true); },
