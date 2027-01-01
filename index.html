@@ -200,6 +200,8 @@ textarea{width:100%;background:var(--surface);border:1.5px solid var(--line);bor
 .steps li{counter-increment:s;position:relative;padding:8px 10px 8px 48px;border-radius:12px}
 .steps li::before{content:counter(s);position:absolute;left:8px;top:8px;width:28px;height:28px;border-radius:50%;background:var(--soft);display:grid;place-items:center;font-weight:600;font-size:14px}
 .steps [aria-current]{background:var(--soft)}.steps [aria-current]::before{background:var(--act);color:var(--on-act)}
+.sums label{display:flex;align-items:center;gap:10px;min-height:52px}.sums label>:first-child{flex:1}.sums input{width:88px;flex:none;margin:0;text-align:center;font-weight:600;min-height:44px}.sums label>:last-child{width:52px;flex:none}
+.link-btn{display:flex;align-items:center;justify-content:center;text-decoration:none;text-align:center;min-height:46px;margin-bottom:10px;border-radius:12px;background:var(--soft);color:var(--link);font-weight:600}#after-form .two{grid-template-columns:3fr 2fr}#after-form select{text-overflow:ellipsis}
 .tricks{margin:0;padding-left:20px}.tricks li{margin-bottom:6px}
 .study select{margin:8px 0 6px;background:var(--soft);border-color:transparent;font-weight:600}
 .study .seg{margin-bottom:8px}.study .seg button:not([aria-current]){background:var(--soft)}
@@ -288,7 +290,7 @@ input::-webkit-date-and-time-value{text-align:left}
 .check{display:flex;gap:14px;align-items:center;width:100%;text-align:left;padding:10px 14px;margin-bottom:8px;background:var(--surface);box-shadow:var(--shadow);border-radius:12px}
 .check i{flex:none;width:28px;height:28px;border:1.5px solid var(--field);border-radius:50%;display:grid;place-items:center;color:transparent}
 .check i svg{width:18px;height:18px}
-.check[aria-pressed=true] i{background:var(--done);border-color:var(--done);color:var(--on-done)}
+.check[aria-pressed=true] i,.check.full i{background:var(--done);border-color:var(--done);color:var(--on-done)}
 h2.day{font-size:15px;color:var(--muted);margin:22px 0 8px}
 dialog{border:0;border-radius:24px;background:var(--surface);color:var(--ink);padding:24px;width:min(88vw,400px)}
 dialog::backdrop{background:#0009}
@@ -446,7 +448,7 @@ const KIND = {event:'Event', study:'Study', fly:'Flying lesson'};
 const UNIT = {weight:'reps', reps:'reps', secs:'sec', mins:'min'};
 const PLATES = ['red','blue','yellow','green'];
 const KEY = 'fitness-tracker';
-const VERSION = 38; // keep the same as CACHE in sw.js
+const VERSION = 39; // keep the same as CACHE in sw.js
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -457,7 +459,12 @@ const int = (v, lo, hi, d) => { const n = Math.round(num(v) ?? NaN); return isFi
 const starterPlan = () => STARTER.map(([name, ex]) => ({id:uid(), name, ex:ex.map(([name, type, sets, target]) => ({id:uid(), name, type, sets, target}))}));
 // A new copy holds nothing personal: this code is public.
 const cleanPlan = w => ({id:String(w.id || uid()), name:String(w.name ?? 'Workout').slice(0, 80), ex:(w.ex || []).map(cleanEx)});
-const fresh = () => ({units:'kg', goal:3, rest:90, plan:[], log:[], body:[], active:null, backupAt:0, chair:[], drills:[], treats:{}, ...life({})});
+const fresh = () => ({nav:cleanNav(), prep:[], flown:[], fset:cleanFset(), units:'kg', goal:3, rest:90, plan:[], log:[], body:[], active:null, backupAt:0, chair:[], drills:[], treats:{}, ...life({})});
+// Nav flight prep: the day it is for, fuel in litres and runway lengths in metres. Ticks are 'day:step-item' in S.prep.
+const FUEL = ['burn', 'taxi', 'trip', 'extra', 'div', 'res', 'have'], RUN = ['to', 'tor', 'la', 'lar'];
+const cleanNav = (n = {}) => { const o = {d:isDay(n.d), skip:(n.skip || []).filter(isDay).slice(-20)}; for (const k of [...FUEL, ...RUN]) { const v = n[k] == null ? null : num(n[k]); o[k] = v == null ? null : Math.min(v, 99999); } return o; };
+const FSET = {fuel:['us', 'l', 'uk'], weight:['lb', 'kg'], runway:['m', 'ft'], temp:['c', 'f'], both:['yes', 'no'], chair:['both', 'nav', 'check']};
+const cleanFset = (f = {}) => Object.fromEntries(Object.entries(FSET).map(([k, v]) => [k, v.includes(f[k]) ? f[k] : v[0]]));
 const cleanEx = x => ({id:String(x.id || uid()), name:String(x.name ?? 'Exercise').slice(0, 80), type:TYPES[x.type] ? x.type : 'reps', sets:int(x.sets, 1, 20, 3), target:int(x.target, 1, 999, 10)});
 const isDay = v => /^\d{4}-\d\d-\d\d$/.test(v) && !isNaN(new Date(v + 'T12:00')) ? v : '';
 const isTime = v => /^([01]\d|2[0-3]):[0-5]\d$/.test(v) ? v : '';
@@ -496,7 +503,9 @@ function clean(d) {
     log:d.log.map(cleanSession).sort((a, b) => a.date - b.date),
     body:(d.body || []).filter(b => num(b.v) && /^\d{4}-\d\d-\d\d$/.test(b.d)).map(b => ({d:b.d, v:num(b.v)})).sort((a, b) => a.d < b.d ? -1 : 1),
     active:d.active ? cleanSession(d.active) : null, backupAt:+d.backupAt || 0, ...life(d),
-    drills:cleanDrills(d.drills),
+    drills:cleanDrills(d.drills), nav:cleanNav(d.nav || {}), fset:cleanFset(d.fset || {}),
+    prep:[...new Set((d.prep || []).filter(k => /^\d{4}-\d\d-\d\d:\d{1,2}-\d$/.test(k)))].sort(),
+    flown:(d.flown || []).filter(x => x && isDay(x.d)).map(x => ({id:String(x.id).slice(0, 200), d:x.d, f:!!x.f})), // bookings you have answered
     treats:Object.fromEntries(Object.entries(d.treats || {}).filter(([k, v]) => /^[gs]\d{1,4}$/.test(k) && typeof v === 'string' && v.trim()).map(([k, v]) => [k, v.slice(0, 60)])), // rewards you named for a streak
     chair:[...new Set((d.chair || []).filter(k => /^\d{4}-\d\d-\d\d$/.test(k)))].sort(), // days you chair flew
     ...(d.home ? {home:{order:words(d.home.order), off:words(d.home.off)}} : {})}; // Today's layout, once changed
@@ -866,7 +875,7 @@ function fromGoogle(g) {
 async function readSchool(D) {
   const id = D.school.id; if (!id) return;
   const base = 'https://www.googleapis.com/calendar/v3/calendars/' + encodeURIComponent(id) + '/events';
-  const x = await call('GET', '?' + new URLSearchParams({singleEvents:'true', orderBy:'startTime', maxResults:'250', timeMin:new Date(dayKey() + 'T00:00').toISOString(), timeMax:new Date(addDays(dayKey(), 365) + 'T00:00').toISOString()}), null, base);
+  const x = await call('GET', '?' + new URLSearchParams({singleEvents:'true', orderBy:'startTime', maxResults:'250', timeMin:new Date(addDays(dayKey(), -3) + 'T00:00').toISOString(), timeMax:new Date(addDays(dayKey(), 365) + 'T00:00').toISOString()}), null, base);
   if (!x.ok) return toast('Google would not open the Private Radar calendar. Check its ID in Settings.');
   if (D.school.id !== id) return;
   D.school.list = (x.j.items || []).map(g => { const n = fromGoogle(g); return n && {id:'s-' + g.id, title:(g.summary || 'Booking').slice(0, 200), d:n.d, e:n.e, t:n.t, m:n.m, where:(g.location || '').slice(0, 120), kind:'fly', school:true}; }).filter(Boolean);
@@ -924,12 +933,13 @@ C.key = C.key || CLOUD.key; C.db = C.db || CLOUD.db;
 if (CLOUD.key) { C.key = CLOUD.key; C.db = CLOUD.db; }
 let R = null, es = null, esAt = 0, idTok = '', idExp = 0, pushT, pushing = false, recT, openT, cloudBad = '', lastKey = 0;
 function cloudSave() { try { localStorage.setItem(CK, JSON.stringify(C)); } catch (e) {} }
-const PIECES = /^(set|order|plan|log|body|active|ev|goal|subj|mile|fly|gone|sess|day|off|ex|les|wx|hm|cf|dr|tr|tp):/;
+const PIECES = /^(set|order|plan|log|body|active|ev|goal|subj|mile|fly|gone|sess|day|off|ex|les|wx|hm|cf|dr|tr|tp|nv|fs|np|fl):/;
 // Split all the info into small pieces, so two devices can change different things at once.
 function flat(from) {
   const d = clean(JSON.parse(JSON.stringify(from))), o = {}, put = (k, v) => { o[k] = JSON.stringify(v); };
   put('set:units', d.units); put('set:goal', d.goal); put('set:rest', d.rest); put('set:study', {...d.study, off:undefined}); (d.study.off || []).forEach(i => put('off:' + i, 1));   // one piece per day off, so older copies leave them alone
    put('set:first', d.pilot.first); put('set:google', {id:d.google.id, who:d.google.who}); if (d.school.id) put('set:school', d.school);
+  put('nv:prep', d.nav); put('fs:set', d.fset); d.prep.forEach(k => put('np:' + k, 1)); d.flown.forEach(x => put('fl:' + x.id, x));
   put('order:plan', d.plan.map(w => w.id)); d.plan.forEach(w => put('plan:' + w.id, w)); d.log.forEach(l => put('log:' + l.id, l)); d.body.forEach(b => put('body:' + b.d, b));
   if (d.active) put('active:now', d.active);
   d.chair.forEach(k => put('cf:' + k, 1));
@@ -938,7 +948,8 @@ function flat(from) {
   if (d.home) put('hm:layout', d.home); // its own kind of piece, so older copies leave it alone
   d.events.forEach(e => put('ev:' + e.id, e)); d.goals.forEach(g => put('goal:' + g.id, g)); d.pilot.flights.forEach(f => put('fly:' + f.id, f)); d.pilot.miles.forEach(m => put('mile:' + m, 1));
   d.pilot.ex.forEach(k => put('ex:' + k, 1)); d.pilot.lessons.forEach(l => put('les:' + l.id, l)); if (d.pilot.icao) put('wx:' + d.pilot.icao, 1);
-  d.sessions.forEach(x => put('sess:' + x.id, x)); d.days.forEach(x => put('day:' + x.d, x)); for (const k in d.pilot.subj) { const {topics, ...x} = d.pilot.subj[k]; put('subj:' + k, x); topics.forEach(t => put('tp:' + k + ':' + t, 1)); } // one piece per topic, so two devices can tick different ones d.google.gone.forEach(g => put('gone:' + g, 1));
+  d.sessions.forEach(x => put('sess:' + x.id, x)); d.days.forEach(x => put('day:' + x.d, x)); for (const k in d.pilot.subj) { const {topics, ...x} = d.pilot.subj[k]; put('subj:' + k, x); topics.forEach(t => put('tp:' + k + ':' + t, 1)); } // one piece per topic, so two devices can tick different ones
+  d.google.gone.forEach(g => put('gone:' + g, 1));
   return o;
 }
 function join(o) {
@@ -947,7 +958,7 @@ function join(o) {
   ids('tp').forEach(x => { const i = x.indexOf(':'), k = x.slice(0, i); if (subj[k]) subj[k].topics = [...new Set([...(subj[k].topics || []), x.slice(i + 1)])]; }); // older copies kept them inside the subject
   const seen = new Set(), events = all('ev').filter(e => !e.gid || (!seen.has(e.gid) && seen.add(e.gid)));
   return clean({units:one('set:units'), goal:one('set:goal'), rest:one('set:rest'), study:{...one('set:study'), off:ids('off').map(Number)}, plan:all('plan').sort((a, b) => at(a) - at(b)), log:all('log'), body:all('body'), active:one('active:now') || null, events, goals:all('goal'), sessions:all('sess'), days:all('day'),
-    pilot:{first:one('set:first'), subj, miles:ids('mile'), flights:all('fly'), ex:ids('ex'), lessons:all('les'), icao:ids('wx')[0]}, google:{...(one('set:google') || {}), at:S.google.at, gone:ids('gone')}, school:one('set:school'), home:one('hm:layout'), chair:ids('cf'), drills:all('dr'), treats:Object.fromEntries(ids('tr').map(k => [k, one('tr:' + k)])), backupAt:S.backupAt});
+    pilot:{first:one('set:first'), subj, miles:ids('mile'), flights:all('fly'), ex:ids('ex'), lessons:all('les'), icao:ids('wx')[0]}, google:{...(one('set:google') || {}), at:S.google.at, gone:ids('gone')}, school:one('set:school'), home:one('hm:layout'), chair:ids('cf'), drills:all('dr'), nav:one('nv:prep'), fset:one('fs:set'), prep:ids('np'), flown:all('fl'), treats:Object.fromEntries(ids('tr').map(k => [k, one('tr:' + k)])), backupAt:S.backupAt});
 }
 const enc = k => k.replace(/[%.#$\/\[\]]/g, c => '%' + c.charCodeAt(0).toString(16).padStart(2, '0')), dec = k => { try { return decodeURIComponent(k); } catch (e) { return ''; } };
 // Hold incoming changes while you are in the middle of typing.
@@ -1050,6 +1061,11 @@ function pilot() {
     return `<li><button class="pick" data-a="subj" data-id="${k}"><i class="dot">${ic('book')}</i><span><b>${SUBJ[k][0]}</b><span class="muted small">${st === 'pass' ? 'Passed' + (x.score != null ? ' with ' + x.score + '%' : '') : `${x.topics.length} of ${n} topics` + (x.exam ? '. Exam ' + inDays(x.exam) : '')}</span>${st === 'pass' ? '' : `<i class="prog" style="--w:${x.topics.length / n * 100}%"></i>`}</span></button></li>`; }).join('')}</ul>` : ''; };
   const head = t => `<button class="icon-btn" data-back aria-label="Back" data-a="pp" data-id="">${ic("left")}</button><h1>${t}</h1>`;
   if (ui.pp === 'study') return head('Study') + studyLog();
+  if (ui.pp === 'nav') return navPage();
+  if (/^nav:\d+$/.test(ui.pp || '') && PREP[+ui.pp.slice(4)]) return navStep(+ui.pp.slice(4));
+  if (ui.pp === 'fuel') return fuelPage();
+  if (ui.pp === 'runway') return runPage();
+  if (ui.pp === 'flow') return flowPage();
   // An exercise is done if you ticked it, or a lesson you flew covered it.
   const flown = new Set(P.lessons.flatMap(l => l.ex)), done = k => flown.has(k) || P.ex.includes(k), todo = Object.keys(EXER).filter(k => !done(k));
   if (ui.pp === 'lessons') {
@@ -1087,6 +1103,7 @@ function pilot() {
   ${flights}
   ${chairCard()}
   ${weatherCard()}
+  ${card('nav', 'flag', 'Nav flight prep', `${PREP.length - navLeft().left.length} of ${PREP.length}`, near(navDay()), (PREP.length - navLeft().left.length) / PREP.length * 100)}
   ${card('exams', 'book', 'Theory exams', `${passed()} of 9`, passed() === 9 ? 'All passed' : exam ? 'Next exam ' + inDays(exam) : end ? 'Pass all by ' + dstr(noon(end)) : 'Add your exam dates', passed() / .09)}
   ${card('lessons', 'list', 'Lessons', `${Object.keys(EXER).length - todo.length} of ${Object.keys(EXER).length}`, todo.length ? 'Next: ' + EXER[todo[0]][1] : 'All done', (Object.keys(EXER).length - todo.length) / Object.keys(EXER).length * 100)}
   ${card('flying', 'plane', 'Flying', `${hrs(hours)} of 45`, 'Hours logged', hours / 27)}
@@ -1157,12 +1174,26 @@ function drill() {
   const pick = list[turn % list.length];
   return {ex:pick[0], title:pick[1], steps:pick[2], isNext:pick[0] === next};
 }
+// Navigation flows to say out loud, after EASA Exercise 18a. A new one each day.
+const FLOWS = [
+  ["Depart", "Set the altimeter. Say your departure call.", "Overhead the start: note the time, turn on heading.", "Say your first arrival time. Does the ground match?"],
+  ["Hold it steady", "Height, heading, lookout. Say your limits.", "Fuel, radio, engine, direction, altitude.", "Time, then map, then ground. Log it."],
+  ["Turning point", "2 minutes before: find it, say the next heading.", "Turn. Note the time. Check height and heading.", "Log it. Say your new arrival time."],
+  ["Fix the track", "Mark where you are, with the time.", "Work out the error with 1 in 60.", "Say the new heading and arrival time."],
+  ["Radio and airspace", "Say who you are calling and what you want.", "Read back the clearance. No clearance, stay out.", "Say what you do if the answer is no."],
+  ["Weather and decisions", "Say your lowest cloud and visibility.", "Picture it closing in. Say what you see first.", "Decide out loud: carry on, turn back or divert."],
+  ["Divert or lost", "Divert: pick a place, draw the line, heading, time, fuel.", "Unsure: note the time, work from your last fix.", "Still lost: tell someone early. Then 121.5."],
+  ["Arrive and join", "Get the airfield information. Set the altimeter.", "Brief the join. Say your call.", "Circuit, land, park. Close the flight plan."]
+];
+const flowNow = () => Math.round(noon(dayKey()) / 864e5) % FLOWS.length;
+const flowSteps = f => `<ol>${f.slice(1).map(x => `<li>${x}</li>`).join('')}</ol>`;
 function chairCard() {
   const days = new Set(S.chair), done = days.has(dayKey()), n = studyRun(days).n;
-  const d = drill();
+  const d = drill(), mode = S.fset.chair, f = FLOWS[flowNow()];
   return `<div class="box chair"><div class="row between nowrap"><div><span class="muted small meta">${ic('plane', 16)}Chair flying</span><b>${n} ${n === 1 ? 'day' : 'days'}</b><span class="small ${done ? 'muted' : 'warn'}">${done ? 'Done today' : 'Chair fly today'}</span></div>
     <button class="${done ? 'line-btn gray' : 'main-btn'}" data-a="chair">${done ? 'Undo' : 'Done'}</button></div>
-    <details data-k="chair" ${ui.open?.chair ? 'open' : ''}><summary>${esc(d.label || (d.isNext ? 'Get ready' : 'Go over'))}: <b>${esc(d.title)}</b></summary><ol>${d.steps.map(x => `<li>${esc(x)}</li>`).join('')}</ol><p class="muted small">Use your aircraft's checklist and your instructor's way of doing it.</p></details></div>`;
+    ${mode === 'check' ? '' : `<details data-k="flow" ${ui.open?.flow === false ? '' : 'open'}><summary>Navigation: <b>${f[0]}</b></summary>${flowSteps(f)}<button class="text-btn small" data-a="goto" data-id="flow">See all 8 flows</button></details>`}
+    ${mode === 'nav' ? '</div>' : `<details data-k="chair" ${ui.open?.chair ? 'open' : ''}><summary>${esc(d.label || (d.isNext ? 'Get ready' : 'Go over'))}: <b>${esc(d.title)}</b></summary><ol>${d.steps.map(x => `<li>${esc(x)}</li>`).join('')}</ol><p class="muted small">Use your aircraft's checklist and your instructor's way of doing it.</p></details></div>`}`;
 }
 // The subject planned for today, or the one with the soonest exam.
 function nextSubject() {
@@ -1279,7 +1310,7 @@ const needPlan = () => !planFor(dayKey()) && dayType(dayKey()) === 'work'; // th
 // One line under the date: what kind of day it is.
 function dayLine() {
   const k = dayKey(), p = planFor(k), t = dayType(k);
-  if (t === 'fly') return 'Flying day. Keep the rest light.';
+  if (t === 'fly') return flownOut(k) ? 'Flying is done. Study is optional.' : 'Flying day. Keep the rest light.';
   if (t === 'off') return studied(k) ? 'Day off.' : 'Day off. Study first.';
   return p ? 'Work day. ' + DAYP[p] + '.' : 'Work day. Plans tonight?';
 }
@@ -1420,7 +1451,7 @@ function plain(m) {
   out.push(...skyWords(now));
   const c = [...now.matchAll(/ (FEW|SCT|BKN|OVC)(\d{3})(CB|TCU)?/g)].map(x => ({FEW:'Few', SCT:'Scattered', BKN:'Broken', OVC:'Overcast'})[x[1]] + ' ' + +x[2] * 100 + ' ft' + (x[3] ? ' ' + x[3] : ''));
   if (c.length) out.push(c.join(', '));
-  if (t) out.push(deg(t[1]) + ' °C');
+  if (t) out.push(tempText(deg(t[1])));
   const qnh = now.match(/ Q(\d{4})/); if (qnh) out.push('QNH ' + +qnh[1]);
   return out.join('. ');
 }
@@ -1501,6 +1532,131 @@ function ahead() {
   const rows = (name, items) => items.length ? `<h2>${name}</h2>${items.map(e => `<button class="tile two-line" ${e.school ? 'data-a="tab" data-t="calendar"' : `data-a="ev" data-id="${esc(e.id)}"`}>${ic(name === 'Flying' ? 'plane' : 'calendar')}<span class="grow"><b>${esc(e.title)}</b><span class="muted small">${e.d <= T ? 'Today' : near(e.d)}${e.t ? ', ' + e.t : ''}</span></span></button>`).join('')}` : '';
   return rows('Flying', list.filter(e => e.kind === 'fly').slice(0, 3)) + rows('Coming up', list.filter(e => e.kind !== 'fly').slice(0, 3));
 }
+/* ---------- Nav flight prep: everything before you leave the house, in order. ---------- */
+// [name, when, what to do, what to look out for, links]
+const PREP = [
+  ["Weather outlook", "The day before", ["Read the forecast for tomorrow", "Check TAFs near your route", "Decide: likely, maybe or no"], "Fronts, low cloud and wind across the runway.", [["Met Éireann self briefing", "https://briefing.met.ie/"]]],
+  ["Route and chart", "The day before", ["Use a chart that is in date", "Draw the route and pick clear turning points", "Mark controlled, danger, prohibited and restricted areas", "Write the lowest safe height for each leg", "Pick places to divert to"], "Turning points that look like the next town over.", [["IAA approved chart providers", "https://www.iaa.ie/commercial-aviation/airspace/aeronautical-charts"]]],
+  ["Airfields", "The day before", ["Read the AIP page for each one, diversions too", "Note runways, lengths, circuit direction and height", "Note frequencies and opening hours", "Get permission if they need it"], "Hours change in winter. Some airspace is only active in set hours.", [["AIP Ireland and supplements", "https://www.airnav.ie/air-traffic-management/aeronautical-information-management"]]],
+  ["PLOG, first half", "The day before", ["Measure each track and distance", "Turn true tracks into magnetic", "Fill in heights and frequencies", "Mark timing points on the chart"], "A track the wrong way round. Does it roughly match the chart?", []],
+  ["Weather now", "On the day", ["Read the latest METARs and TAFs", "Read the low level chart and warnings", "Write down wind and temperature at your height", "Check cloud and visibility against your limits"], "Weather getting worse near the time you come home.", [["Met Éireann self briefing", "https://briefing.met.ie/"]]],
+  ["NOTAMs", "On the day", ["Read the latest bulletin", "Check your route, airfields and diversions", "Check AIP supplements", "Mark anything that matters on your chart"], "The bulletin is updated at 06:00, 12:00 and 18:00 UTC. Get the newest.", [["AirNav Ireland NOTAMs", "https://www.airnav.ie/air-traffic-management/notam-notice-to-airmen-24e348473e7b0153452e634c36c72213"], ["AIP Ireland and supplements", "https://www.airnav.ie/air-traffic-management/aeronautical-information-management"]]],
+  ["PLOG, second half", "On the day", ["Work out heading for each leg with today's wind", "Work out ground speed and time for each leg", "Add up the total time", "Add timing for each diversion"], "Wind put on backwards. Into wind should be slower.", []],
+  ["Fuel", "On the day", ["Taxi and take-off", "The whole trip", "Extra, using your school's figure", "To your diversion", "Final reserve: 30 minutes by day", "Compare it with usable fuel, then write your endurance"], "Do not use the total tank figure. Some of it is unusable.", []],
+  ["Weight and balance", "On the day", ["Use this aircraft's own weight and arm", "Add people, bags and today's fuel", "Check take-off weight and balance are in limits", "Check again with landing fuel"], "Full tanks and two people can put a small trainer over its limit.", []],
+  ["Performance", "On the day", ["Take-off distance for today's wind, heat and weight", "Landing distance at each airfield", "Add for grass, wet or slope", "Add safety: take-off x 1.33, landing x 1.43", "Compare with the runway length", "Check the crosswind"], "Use the length in the AIP, not the length of the tarmac.", [["AIP Ireland and supplements", "https://www.airnav.ie/air-traffic-management/aeronautical-information-management"]]],
+  ["Flight plan and booking out", "On the day", ["File at least 60 minutes before you go", "Fill in your airfield's booking out form", "Tell someone your route and time back", "Save the number for closing the plan"], "Some Irish airfields, such as Weston, need a flight plan for every flight. So does crossing a border, Northern Ireland too.", [["File a flight plan", "https://www.airnav.ie/flight-planning"]]],
+  ["Bag and papers", "Before you leave", ["Licence or solo sign-off, medical, photo ID, logbook", "Chart, PLOG, pen and spare pen", "Flight computer, ruler, kneeboard", "Headset, charged tablet, power bank", "Water, glasses, hi-vis"], "Aircraft papers stay with the aircraft. Check them when you get there.", []],
+  ["Go or no-go", "Before you leave", ["Am I well, rested and not rushed?", "Any new weather or NOTAMs?", "Fuel, weight and performance all done?", "What would make me turn back?"], "If you are talking yourself into it, it is a no.", []]
+];
+const MUST = [4, 5, 7, 8, 9, 10], DAYBEFORE = [1, 3]; // steps you cannot leave without, and steps that still count if the day moves
+const endOf = e => e.t && !e.e ? +new Date(e.d + 'T' + e.t) + e.m * 60000 : +new Date(addDays(e.e || e.d, 1) + 'T00:00');
+const nextFlight = () => everything().filter(e => e.kind === 'fly' && endOf(e) > Date.now() && !S.nav.skip.includes(e.d)).sort(byTime)[0];
+const flownOut = k => { const on = everything().filter(e => e.kind === 'fly' && onDay(e, k)); return on.length > 0 && on.every(e => endOf(e) <= Date.now()); };
+// The day being planned: one you chose, or your next booking, or tomorrow.
+function navDay() {
+  const T = dayKey(), f = nextFlight();
+  if (S.nav.d >= T && !flownOut(S.nav.d)) return S.nav.d;
+  return f ? (f.d > T ? f.d : T) : addDays(T, 1);
+}
+// A new flight keeps only what belongs to the aircraft. Trip fuel, fuel on board and runways start empty, so old numbers are never reused.
+const navNow = (d = navDay()) => S.nav.d === d ? S.nav : cleanNav({d, skip:S.nav.skip, burn:S.nav.burn, taxi:S.nav.taxi, extra:S.nav.extra, res:S.nav.res ?? 30});
+const ticked = (i, j) => S.prep.includes(`${navDay()}:${i}-${j}`);
+const tickCount = i => PREP[i][2].filter((_, j) => ticked(i, j)).length, stepDone = i => tickCount(i) === PREP[i][2].length;
+function setTicks(i, js, on) {
+  const d = navDay(), old = addDays(dayKey(), -30); S.nav = navNow(d);
+  const ks = js.map(j => `${d}:${i}-${j}`); S.prep = S.prep.filter(k => !ks.includes(k) && k.slice(0, 10) >= old); if (on) S.prep.push(...ks);
+}
+const navLeft = () => { const left = PREP.map((_, i) => i).filter(i => !stepDone(i)), must = left.filter(i => MUST.includes(i)); return {left, must}; };
+function navCard() {
+  const d = navDay(), T = dayKey(); if (d > addDays(T, 2) || S.nav.skip.includes(d) || !(booked(d) || S.nav.d === d)) return '';
+  const {left, must} = navLeft(), n = PREP.length - left.length;
+  return `<section class="ex routine"><p class="muted small meta">${ic('plane', 16)}${near(d)}</p><h3>Nav flight prep</h3><p class="muted">${left.length ? `${n} of ${PREP.length} done. ${must.length && d === T ? 'Must do: ' + must.map(i => PREP[i][0]).join(', ') : 'Next: ' + PREP[left[0]][0]}.` : 'Ready. Have a good flight.'}</p>
+    <div class="pair"><button class="main-btn" data-a="goto" data-id="nav">${n ? 'Carry on' : 'Start prep'}</button><button class="line-btn" data-a="nav-skip" data-id="${d}">Not a nav flight</button></div></section>`;
+}
+const parentPage = pp => /^nav:/.test(pp) ? 'nav' : pp === 'fuel' ? 'nav:7' : pp === 'runway' ? 'nav:9' : null;
+const navHead = (t, sub) => `<button class="icon-btn" data-back aria-label="Back" data-a="pp" data-id="${parentPage(ui.pp) || ''}">${ic('left')}</button><h1>${t}</h1><p class="muted">${sub}</p>`;
+function navPage() {
+  const d = navDay(), {left, must} = navLeft(), n = PREP.length - left.length;
+  const bk = everything().filter(e => e.kind === 'fly' && onDay(e, d)).sort(byTime)[0];
+  return `${navHead('Nav flight prep', 'Do it in this order.')}
+  <label class="field">Flight day<input type="date" data-p="nav-d" min="${dayKey()}" value="${d}"></label><p class="muted small">${bk ? `Booked${bk.t ? ' for ' + bk.t : ''}.` : 'No booking on this day.'}</p>
+  <div class="meter"><div><span>Steps done</span><b>${n} of ${PREP.length}</b></div><i style="--w:${n / PREP.length * 100}%"></i></div>
+  ${['The day before', 'On the day', 'Before you leave'].map(ph => `<h2>${ph}</h2>${PREP.map((x, i) => x[1] !== ph ? '' : `<button class="check${stepDone(i) ? ' full' : ''}" data-a="pp" data-id="nav:${i}"><i>${svg('M5 12.500l4.500 4.500L19 7')}</i><span class="grow">${i + 1}. ${x[0]}</span><span class="muted small">${tickCount(i)} of ${x[2].length}</span></button>`).join('')}`).join('')}
+  <section class="card"><h3>${left.length ? 'Not ready to leave yet' : 'Ready. Have a good flight.'}</h3><p class="muted">${!left.length ? 'Everything is ticked.' : must.length ? 'Must do: ' + must.map(i => PREP[i][0]).join(', ') + '.' : 'Nearly there. Finish the last steps.'}</p></section>
+  <p class="muted small">A memory aid. Your school's rules and the aircraft's handbook come first.</p>`;
+}
+function navStep(i) {
+  const [t, ph, items, watch, links] = PREP[i], last = i === PREP.length - 1;
+  return `${navHead(t, `Step ${i + 1} of ${PREP.length}. ${ph}`)}
+  ${i === 7 ? '<button class="main-btn" data-a="pp" data-id="fuel">Do the fuel sums</button>' : i === 9 ? '<button class="main-btn" data-a="pp" data-id="runway">Do the runway sums</button>' : ''}
+  ${items.map((x, j) => check('prep', i + '-' + j, x, ticked(i, j))).join('')}
+  <section class="card"><h3>Look out for</h3><p>${watch}</p></section>
+  ${links.map(([n, u]) => `<a class="line-btn wide link-btn" href="${u}" target="_blank" rel="noopener">${n}</a>`).join('')}
+  <button class="main-btn" data-a="pp" data-id="${last ? 'nav' : 'nav:' + (i + 1)}">${last ? 'Back to all steps' : 'Next: ' + PREP[i + 1][0]}</button>`;
+}
+// Units. Saved as litres, metres and kg, shown in what you picked.
+const LITRES = {us:3.785411784, l:1, uk:4.54609}, FUELN = {us:'US gal', l:'litres', uk:'UK gal'}, FEET = 0.3048, AVGAS = 0.72;
+const up1 = x => (Math.ceil(x * 10 - 1e-6) / 10).toFixed(1), down1 = x => (Math.floor(x * 10 + 1e-6) / 10).toFixed(1);
+const other = t => S.fset.both === 'yes' ? ` <span class="muted small">(${t})</span>` : '';
+const fuelText = (l, f) => { const u = S.fset.fuel, o = u === 'l' ? 'us' : 'l'; return `${f(l / LITRES[u])} ${FUELN[u]}` + other(`${f(l / LITRES[o])} ${FUELN[o]}`); };
+const kgText = kg => { const k = Math.ceil(kg) + ' kg', l = Math.ceil(kg / 0.45359237) + ' lb'; return S.fset.weight === 'lb' ? l + other(k) : k + other(l); };
+const runText = (m, f) => { const a = f(m) + ' m', b = f(m / FEET) + ' ft'; return S.fset.runway === 'm' ? a + other(b) : b + other(a); };
+const tempText = c => { const f = Math.round(c * 1.8 + 32) + ' °F'; return S.fset.temp === 'f' ? f : c + ' °C'; };
+// Box names, and whether each is an amount of fuel or a length, which follow your units.
+const BOX = {burn:['Fuel burn an hour', 'fuel'], taxi:['Taxi and take-off', 'fuel'], trip:['Trip', 'min'], extra:['Extra, part of trip', '%'], div:['To diversion', 'min'], res:['Final reserve', 'min'], have:['Usable fuel on board', 'fuel'],
+  to:['Take-off distance', 'run'], tor:['Take-off runway', 'run'], la:['Landing distance', 'run'], lar:['Landing runway', 'run']};
+const scale = k => BOX[k][1] === 'fuel' ? LITRES[S.fset.fuel] : BOX[k][1] === 'run' && S.fset.runway === 'ft' ? FEET : 1;
+const boxUnit = k => BOX[k][1] === 'fuel' ? FUELN[S.fset.fuel] : BOX[k][1] === 'run' ? S.fset.runway : BOX[k][1];
+const boxes = ks => { const N = navNow(); return `<section class="card sums">${ks.map(k => `<label><span>${BOX[k][0]}</span><input inputmode="decimal" autocomplete="off" data-nav="${k}" value="${N[k] == null ? '' : +(N[k] / scale(k)).toFixed(1)}"><span class="muted small">${boxUnit(k)}</span></label>`).join('')}</section>`; };
+const result = (a, b) => `<div class="row between"><span class="muted small">${a}</span><b>${b}</b></div>`;
+function fuelSum(N = navNow()) {
+  const miss = FUEL.filter(k => N[k] == null || (k === 'burn' && !N.burn) || (k === 'trip' && !N.trip));
+  const need = N.taxi + N.burn * N.trip / 60 * (1 + N.extra / 100) + N.burn * (N.div + N.res) / 60;
+  return {miss, need, spare:N.have - need, ok:!miss.length && N.have - need >= -1e-6 && N.res >= 30};
+}
+function fuelOut() {
+  const N = navNow(), {miss, need, spare, ok} = fuelSum(N);
+  if (miss.length) return `<p class="muted">Still to fill in: ${miss.map(k => BOX[k][0].toLowerCase()).join(', ')}.</p>`;
+  const m = Math.max(0, Math.floor((N.have - N.taxi) / N.burn * 60 + 1e-6));
+  return `${result('You need', fuelText(need, up1))}${result('You have', fuelText(N.have, down1))}${result('Time in the tanks', `${Math.floor(m / 60)} hr ${String(m % 60).padStart(2, '0')} min`)}${result('Weight of this fuel', kgText(N.have * AVGAS))}
+  <h3 class="${ok ? '' : 'warn'}">${spare < -1e-6 ? 'Not enough. Short by ' + fuelText(-spare, up1) : N.res < 30 ? 'Final reserve is under 30 minutes' : 'Enough, with ' + fuelText(Math.max(0, spare), down1) + ' spare'}</h3>
+  ${ok ? '<button class="main-btn" data-a="sums-done" data-id="7">Tick fuel as done</button>' : ''}`;
+}
+const fuelPage = () => `${navHead('Fuel sums', dstr(noon(navDay()), {weekday:'long', day:'numeric', month:'long'}))}${boxes(FUEL)}<section class="card" id="sum">${fuelOut()}</section>
+  <p class="muted small">Use your aircraft's handbook. Reserve is at least 30 minutes by day. Use usable fuel, not the tank total. Change units in Settings, Flying and study.</p>`;
+function runSum(N = navNow()) { const miss = RUN.filter(k => !N[k]), a = N.to * 1.33, b = N.la * 1.43; return {miss, a, b, ok:!miss.length && a <= N.tor && b <= N.lar}; }
+function runOut() {
+  const N = navNow(), {miss, a, b, ok} = runSum(N), c = Math.ceil;
+  if (miss.length) return `<p class="muted">Still to fill in: ${miss.map(k => BOX[k][0].toLowerCase()).join(', ')}.</p>`;
+  return `${result('Take-off x 1.33', runText(a, c))}${result('Landing x 1.43', runText(b, c))}
+  <h3 class="${ok ? '' : 'warn'}">${ok ? 'Both fit' : a > N.tor && b > N.lar ? 'Take-off and landing do not fit' : a > N.tor ? 'Take-off does not fit' : 'Landing does not fit'}</h3>
+  ${ok ? '<button class="main-btn" data-a="sums-done" data-id="9">Tick these sums as done</button>' : ''}`;
+}
+const runPage = () => `${navHead('Runway sums', dstr(noon(navDay()), {weekday:'long', day:'numeric', month:'long'}))}${boxes(RUN)}<section class="card" id="sum">${runOut()}</section>
+  <p class="muted small">Distances to clear 50 ft, from the handbook, for today's wind, heat and weight. Add for grass, wet or slope first. Use runway lengths from the AIP.</p>`;
+const flowPage = () => { const at = ui.flow ?? flowNow(), f = FLOWS[at], done = S.chair.includes(dayKey());
+  return `${navHead(f[0], `Flow ${at + 1} of ${FLOWS.length}. EASA Exercise 18a`)}<section class="card study">${flowSteps(f)}<p class="muted small">Sit down, map on your knee. Say it, point to it, picture it.</p></section>
+  <button class="${done ? 'line-btn gray wide' : 'main-btn'}" data-a="chair">${done ? 'Done today. Undo' : 'Done for today'}</button>
+  <h2>All flows</h2>${FLOWS.map((x, i) => `<button class="tile${i === at ? ' sel' : ''}" data-a="flow" data-id="${i}" aria-pressed="${i === at}">${i + 1}. ${x[0]}</button>`).join('')}<p class="muted small">Use your instructor's way where it differs.</p>`; };
+/* ---------- After a flight: asked once a Private Radar booking has finished. ---------- */
+// Hours you already added by hand for that day count as the answer.
+function toLog() {
+  const from = addDays(dayKey(), -3), hand = d => S.pilot.flights.filter(f => f.d === d).length - S.flown.filter(x => x.d === d && x.f).length;
+  return S.school.list.filter(e => e.d >= from && endOf(e) <= Date.now() && !S.flown.some(x => x.id === e.id) && hand(e.d) < 1).sort(byTime)[0];
+}
+function afterCard() {
+  const e = toLog(); if (!e) return '';
+  const D = ui.after && ui.after.id === e.id ? ui.after : ui.after = {id:e.id, ex:/\bnav/i.test(e.title) ? '18a' : '', ex2:'', kind:'dual', h:'', note:''};
+  const list = (k, first) => `<select name="${k}" data-after="${k}"><option value="">${first}</option>${Object.keys(EXER).map(x => `<option value="${x}" ${x === D[k] ? 'selected' : ''}>${exName(x)}</option>`).join('')}</select>`;
+  return `<form id="after-form" class="card"><p class="muted small meta">${ic('plane', 16)}${e.d === dayKey() ? 'Today' : dstr(noon(e.d))}${e.t ? ', ' + e.t : ''}</p><h3>Did you fly?</h3><p class="muted small">${esc(e.title)}</p>
+  <label class="field">What was the lesson?${list('ex', 'Choose')}</label><label class="field">Anything else covered?${list('ex2', 'Nothing else')}</label>
+  <div class="two field"><label>Type<select name="kind" data-after="kind">${Object.entries(FLY).map(([k, t]) => `<option value="${k}" ${k === D.kind ? 'selected' : ''}>${t}</option>`).join('')}</select></label><label>Hours flown<input name="h" data-after="h" inputmode="text" placeholder="1:15" autocomplete="off" value="${esc(D.h)}"></label></div>
+  <label class="field">Go over next time<input name="note" data-after="note" maxlength="80" placeholder="Optional" value="${esc(D.note)}"></label>
+  <button class="main-btn">Save flight</button><button type="button" class="text-btn" data-a="not-flown" data-id="${esc(e.id)}">I did not fly</button></form>`;
+}
+function answered(e, f) { const old = addDays(dayKey(), -30); S.flown = S.flown.filter(x => x.id !== e.id && x.d >= old).concat({id:e.id, d:e.d, f}); ui.after = null; }
+const flightMins = h => { const c = h.match(/^(\d+):([0-5]?\d)$/); return c ? +c[1] * 60 + +c[2] : /^\d+([.,]\d+)?$/.test(h) ? Math.round(num(h) * 60) : 0; };
 // Which sections Today shows, and in what order. Saved with your data, so it follows your account.
 const PARTS = {quote:'Quote of the day', plans:'Plans today', study:'Study', gym:'Gym', streaks:'Streaks', chair:'Chair flying', ahead:'Flying and coming up', hours:'Flight hours', quiz:'Practice question'};
 function homeLayout() {
@@ -1525,7 +1681,7 @@ function today() {
   if (ui.arrange) return arrange(L);
   if (ui.choose) return choosePage();
   if (ui.method) return methodPage();
-  return head + note + dayOrder(L.order.filter(k => !L.off.includes(k))).map(k => part[k]()).join('') + `<button class="edit-home" data-a="arrange">${ic('sliders')}Edit</button>`;
+  return head + note + afterCard() + navCard() + dayOrder(L.order.filter(k => !L.off.includes(k))).map(k => part[k]()).join('') + `<button class="edit-home" data-a="arrange">${ic('sliders')}Edit</button>`;
 }
 const elapsed = () => { const s = Math.max(0, Math.floor((Date.now() - S.active.date) / 1000)); return (s >= 3600 ? Math.floor(s / 3600) + ':' + String(Math.floor(s / 60) % 60).padStart(2, '0') : Math.floor(s / 60)) + ':' + String(s % 60).padStart(2, '0'); };
 function liveStats() {
@@ -1640,7 +1796,7 @@ function accountRows(onlyRadar) {
     <li>Copy the Calendar ID. It ends in calendar.google.com.</li>
     <li>Paste it here under Set up, then tap Save.</li></ol>
     <p class="muted">New bookings can take a day to show.</p></div>`;
-  const radar = `<div class="radar">${S.school.id ? `<div class="set-row">${ic('plane')}<span class="grow">Private Radar link<span class="muted small">${S.school.list.length} upcoming</span></span>${eye}<button class="text-btn small danger" data-a="cut-school">Remove</button></div>`
+  const radar = `<div class="radar">${S.school.id ? `<div class="set-row">${ic('plane')}<span class="grow">Private Radar link<span class="muted small">${S.school.list.filter(e => (e.e || e.d) >= dayKey()).length} upcoming</span></span>${eye}<button class="text-btn small danger" data-a="cut-school">Remove</button></div>`
     : `<details class="set-more"><summary class="set-row">${ic('plane')}<span class="grow">Private Radar link</span>${eye}<span class="muted small">Set up</span></summary><form id="school-form"><label class="field">Calendar ID<input name="sid" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Ends in calendar.google.com"></label><button class="main-btn">Save</button></form></details>`}${help}</div>`;
   return onlyRadar ? radar : sync + google;
 }
@@ -1663,6 +1819,8 @@ function settings() {
     + line('target', 'Weekly goal', 'goal', [1,2,3,4,5,6,7].map(n => opt(n, S.goal, n)).join(''))
     + line('clock', 'Rest timer', 'rest', [[0,'Off'],[30,'30 sec'],[60,'1 min'],[90,'1 min 30'],[120,'2 min'],[180,'3 min']].map(([v, t]) => opt(v, S.rest, t)).join(''))}</div>`);
   if (ui.set === 'fly') return page('Flying and study', `${group('Flying', `<label class="set-row">${ic('sun')}<span class="grow">Airfield code</span><input class="code" data-p="icao" maxlength="4" autocapitalize="characters" autocomplete="off" placeholder="ICAO" value="${esc(S.pilot.icao)}"></label>` + accountRows(true) + tap('plane', 'Chair flying cards', 'data-a="cards"', `<span class="muted small">${S.drills.length || 'Add file'}</span>`))}<input type="file" id="cards" accept=".json,application/json" hidden>
+  ${group('Flying units', [['fuel', 'Fuel', ['US gal', 'Litres', 'UK gal']], ['weight', 'Aircraft weight', ['lb', 'kg']], ['runway', 'Runway length', ['Metres', 'Feet']], ['temp', 'Temperature', ['°C', '°F']], ['both', 'Show the other unit too', ['Yes', 'No']]].map(([k, n, t]) => line(k === 'both' ? 'swap' : 'target', n, 'fs-' + k, FSET[k].map((v, i) => opt(v, S.fset[k], t[i])).join(''))).join(''))}
+  ${group('Chair flying', line('plane', 'Show on Today', 'fs-chair', FSET.chair.map((v, i) => opt(v, S.fset.chair, ['Both', 'Navigation', 'Checklist'][i])).join('')))}
   ${group('Study', line('clock', 'Suggested time', 'study-at', [...new Set(['08:00','13:00','17:00','18:00','19:00','20:00','21:00', S.study.t])].sort().map(x => opt(x, S.study.t, x)).join('')) + `<div class="set-row">${ic('calendar')}<span class="grow">Days off</span></div><div class="week-pick">${WEEK.map((n, i) => `<button data-a="off" data-id="${i}" aria-label="${n}" aria-pressed="${(S.study.off || []).includes(i)}">${n[0]}</button>`).join('')}</div>`)}`);
   if (ui.set === 'about') return page('About and data', `${group('Data', tap('up', 'Back up', 'data-a="backup"', `<span class="muted small">${S.backupAt ? dstr(S.backupAt) : 'Never'}</span>`)
     + tap('down2', 'Restore', 'data-a="restore"')
@@ -1747,7 +1905,7 @@ function swipe(step) {
   if (ui.choose) { if (step < 0) { ui.back = true; ui.choose = ui.choose === 'order' ? 'pick' : null; render(true); slide($('#app'), step); } return; }
   if (ui.method) { if (step < 0) { ui.back = true; ui.method = null; render(true); slide($('#app'), step); } return; }
   if (ui.arrange) { if (step < 0) { ui.back = true; ui.arrange = null; render(true); slide($('#app'), step); } return; }
-  if (ui.set || ui.pp || ui.subj || ui.edit || ui.view || ui.pick || ui.ex || ui.routine) { if (step > 0) return; ui.back = true; if (ui.set) ui.set = null; else if (ui.pick) ui.pick = null; else if (ui.view) ui.view = null; else if (ui.ex) ui.ex = null; else if (ui.subj) ui.subj = null; else if (ui.pp || ui.edit) ui.pp = ui.edit = null; else ui.routine = null; } // swipe right goes back
+  if (ui.set || ui.pp || ui.subj || ui.edit || ui.view || ui.pick || ui.ex || ui.routine) { if (step > 0) return; ui.back = true; if (ui.set) ui.set = null; else if (ui.pick) ui.pick = null; else if (ui.view) ui.view = null; else if (ui.ex) ui.ex = null; else if (ui.subj) ui.subj = null; else if (ui.pp || ui.edit) { ui.pp = parentPage(ui.pp); ui.edit = null; } else ui.routine = null; } // swipe right goes back
   else {
     const part = ui.tab === 'calendar' ? calView() : ui.sub;
     const at = PAGES.findIndex(p => p[0] === ui.tab && (!p[1] || p[1] === part)), to = PAGES[at + step]; if (!to) return;
@@ -1972,7 +2130,12 @@ const ACT = {
     save(); render(); toast('Plan added.');
   },
   len(d) { ui.len = +d.id; render(); },
-  goto(d) { ui.tab = 'pilot'; ui.pp = d.id; render(true); },
+  goto(d) { ui.tab = 'pilot'; ui.pp = d.id; ui.flow = null; render(true); },
+  flow(d) { ui.flow = +d.id; render(true); },
+  prep(d) { const [i, j] = d.id.split('-').map(Number); setTicks(i, [j], !ticked(i, j)); save(); render(); },
+  'sums-done'(d) { const i = +d.id; if (!(i === 7 ? fuelSum() : runSum()).ok) return; setTicks(i, i === 7 ? [0, 1, 2, 3, 4, 5] : [0, 1, 3, 4], true); save(); ui.pp = 'nav:' + i; render(true); toast(i === 7 ? 'Fuel is done.' : 'Runway sums are done.'); },
+  'nav-skip'(d) { S.nav.skip = S.nav.skip.filter(x => x >= dayKey()).concat(d.id); if (S.nav.d === d.id) S.nav.d = ''; save(); render(); toast('Hidden for this flight. It stays on Pilot.'); },
+  'not-flown'(d) { const e = S.school.list.find(x => x.id === d.id); if (e) answered(e, false); save(); render(); toast('Okay. Nothing logged.'); },
   answer(d) { localStorage.setItem(KEY + '-quiz', JSON.stringify({d:dayKey(), i:+d.id})); render(); },
   method(d) { ui.method = SUBJ[d.id] ? d.id : null; render(true); },
   'focus-start'() { const subj = ui.method || studyPick().subj, blocks = LENGTHS[length()][1].slice(); ui.method = null; F = {subj, blocks, i:0, rest:false, end:Date.now() + blocks[0] * 60000}; keepFocus();
@@ -2053,6 +2216,9 @@ document.addEventListener('input', e => {
   if (d.find !== undefined) { const q = t.value.trim().toLowerCase(), rows = [...document.querySelectorAll('#app li[data-name]')]; rows.forEach(r => r.hidden = !r.dataset.name.includes(q)); const n = $('#new-ex'); if (n) n.hidden = !q || rows.some(r => r.dataset.name === q); }
   if (d.f && S.active) { S.active.ex[d.i].sets[d.j][d.f] = d.f === 'w' ? toKg(t.value) : num(t.value); save(); $('#live').innerHTML = liveStats(); }
   if (d.p === 'wname') { W().name = t.value; save(); }
+  // A changed number takes the ticks off, so the sums are always checked again.
+  if (d.nav) { const k = d.nav, fuel = FUEL.includes(k), v = num(t.value); setTicks(fuel ? 7 : 9, fuel ? [0, 1, 2, 3, 4, 5] : [0, 1, 3, 4], false); S.nav[k] = v == null ? null : Math.min(v * scale(k), 99999); save(); $('#sum').innerHTML = fuel ? fuelOut() : runOut(); }
+  if (d.after && ui.after) ui.after[d.after] = t.value;
 });
 document.addEventListener('change', e => {
   const t = e.target, d = t.dataset, p = d.p;
@@ -2074,6 +2240,9 @@ document.addEventListener('change', e => {
   if (p === 'look') setLook(t.value);
   if (p === 'study-subj') { ui.subjNow = t.value; render(); }
   if (p === 'study-at') { S.study.t = isTime(t.value) || '19:00'; save(); }
+  if (p === 'nav-d') { const to = isDay(t.value), from = navDay(); if (!to || to < dayKey()) { t.value = from; return toast('Pick today or later.'); }
+    if (to !== from) { const keep = S.prep.filter(k => k.startsWith(from + ':') && DAYBEFORE.includes(+k.slice(11).split('-')[0])).map(k => to + k.slice(10)); S.nav = {...navNow(to), skip:S.nav.skip.filter(x => x !== to)}; S.prep = [...new Set([...S.prep, ...keep])]; save(); render(); toast('Day changed. Do the weather, NOTAMs and sums for this day.'); } }
+  if (p && p.startsWith('fs-')) { S.fset = cleanFset({...S.fset, [p.slice(3)]:t.value}); save(); }
   if (p === 'icao') { const v = icaoCode(t.value.trim()); if (t.value.trim() && !v) return toast('Use the 4-letter airfield code.'); S.pilot.icao = v; wxTry = 0; save(); render(); }
   if (p === 'ex-range') { ui.exRange = +t.value; render(); }
   if (p === 'range') { ui.range = +t.value; render(); }
@@ -2101,8 +2270,16 @@ document.addEventListener('submit', e => { e.preventDefault(); const f = e.targe
     F = null; keepFocus(); f.reset(); ui.focus = false; changed(); render(true); return toast('Saved. ' + streak() + ' day study streak.');
   }
   if (f.id === 'school-form') { const id = schoolId(f.elements.sid.value.trim()); if (!id) return toast('That is not a Calendar ID. It ends in calendar.google.com.'); S.school.id = id; save(); f.reset(); render(); toast('Saved.'); if (S.google.id) sync(); return; }
+  if (f.id === 'after-form') {
+    const D = ui.after, e = S.school.list.find(x => x.id === D?.id); if (!e) return render();
+    const m = flightMins(D.h.trim()), ex = [...new Set([D.ex, D.ex2].filter(k => EXER[k]))];
+    if (!EXER[D.ex]) return toast('Choose the lesson.'); if (!m) return toast('Type hours like 1:15 or 1.25.');
+    S.pilot.flights.push({id:uid(), d:e.d, kind:D.kind, m, note:D.note.trim()}); S.pilot.flights.sort((a, b) => a.d < b.d ? -1 : 1);
+    S.pilot.lessons.push({id:uid(), d:e.d, name:ex.map(exName).join(', ').slice(0, 80), ex});
+    answered(e, true); save(); render(true); return toast('Flight saved.');
+  }
   if (f.id === 'fly-form') {
-    const h = f.elements.h.value.trim(), c = h.match(/^(\d+):([0-5]?\d)$/), m = c ? +c[1] * 60 + +c[2] : /^\d+([.,]\d+)?$/.test(h) ? Math.round(num(h) * 60) : 0, d = isDay(f.elements.d.value);
+    const m = flightMins(f.elements.h.value.trim()), d = isDay(f.elements.d.value);
     if (!m || !d) return toast('Type hours like 1:15 or 1.25.');
     S.pilot.flights.push({id:uid(), d, kind:f.elements.kind.value, m, note:f.elements.note.value.trim()}); S.pilot.flights.sort((a, b) => a.d < b.d ? -1 : 1); save(); render(); return toast('Hours added.');
   }
