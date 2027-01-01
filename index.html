@@ -442,7 +442,7 @@ const KIND = {event:'Event', study:'Study', fly:'Flying lesson'};
 const UNIT = {weight:'reps', reps:'reps', secs:'sec', mins:'min'};
 const PLATES = ['red','blue','yellow','green'];
 const KEY = 'fitness-tracker';
-const VERSION = 35; // keep the same as CACHE in sw.js
+const VERSION = 36; // keep the same as CACHE in sw.js
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -582,11 +582,11 @@ function known() {
 }
 function routines() {
   const ni = nextUp(), p = planFor(dayKey()), off = p === 'home' || p === 'out'; // said no gym today
-  return `${off ? `<p class="tile quiet">${ic('moon')}Rest day</p>` : `<button class="tile" data-a="start-empty">${ic('plus')}Start empty workout</button>`}
+  return `${off ? `<p class="tile quiet">${ic('moon')}Rest day planned. You can still train.</p>` : ''}<button class="tile" data-a="start-empty">${ic('plus')}Start empty workout</button>
   <h2>Routines</h2>${hasPPL() ? '' : `<button class="tile" data-a="add-ppl">${ic('dumbbell')}Add push, pull, legs plan</button>`}<div class="two"><button class="tile" data-a="add-workout">${ic('clipboard')}New routine</button><button class="tile" data-a="sub" data-t="exercises">${ic('search')}Exercises</button></div>
   ${S.plan.map((w, i) => `<section class="ex routine"><div class="row between nowrap"><h3 data-a="routine" data-id="${esc(w.id)}">${esc(w.name)}${i === ni ? '<i class="next-dot" title="Next up"></i>' : ''}</h3><button class="icon-btn flat" data-a="edit" data-id="${esc(w.id)}" aria-label="Edit ${esc(w.name)}">${ic('more')}</button></div>
     <button class="open-r muted clamp" data-a="routine" data-id="${esc(w.id)}">${esc(w.ex.map(x => x.name).filter(Boolean).join(', ')) || 'No exercises yet'}</button>
-    ${off ? '' : `<button class="main-btn" data-a="start" data-id="${esc(w.id)}">Start routine</button>`}</section>`).join('')}`;
+    <button class="main-btn" data-a="start" data-id="${esc(w.id)}">Start routine</button></section>`).join('')}`;
 }
 function pastWorkouts() {   // not `history`: that name belongs to the browser
   if (!S.log.length) return '<p class="muted">No workouts yet.</p>';
@@ -913,7 +913,7 @@ C.key = C.key || CLOUD.key; C.db = C.db || CLOUD.db;
 if (CLOUD.key) { C.key = CLOUD.key; C.db = CLOUD.db; }
 let R = null, es = null, esAt = 0, idTok = '', idExp = 0, pushT, pushing = false, recT, openT, cloudBad = '', lastKey = 0;
 function cloudSave() { try { localStorage.setItem(CK, JSON.stringify(C)); } catch (e) {} }
-const PIECES = /^(set|order|plan|log|body|active|ev|goal|subj|mile|fly|gone|sess|day|off|ex|les|wx|hm|cf|dr|tr):/;
+const PIECES = /^(set|order|plan|log|body|active|ev|goal|subj|mile|fly|gone|sess|day|off|ex|les|wx|hm|cf|dr|tr|tp):/;
 // Split all the info into small pieces, so two devices can change different things at once.
 function flat(from) {
   const d = clean(JSON.parse(JSON.stringify(from))), o = {}, put = (k, v) => { o[k] = JSON.stringify(v); };
@@ -927,12 +927,13 @@ function flat(from) {
   if (d.home) put('hm:layout', d.home); // its own kind of piece, so older copies leave it alone
   d.events.forEach(e => put('ev:' + e.id, e)); d.goals.forEach(g => put('goal:' + g.id, g)); d.pilot.flights.forEach(f => put('fly:' + f.id, f)); d.pilot.miles.forEach(m => put('mile:' + m, 1));
   d.pilot.ex.forEach(k => put('ex:' + k, 1)); d.pilot.lessons.forEach(l => put('les:' + l.id, l)); if (d.pilot.icao) put('wx:' + d.pilot.icao, 1);
-  d.sessions.forEach(x => put('sess:' + x.id, x)); d.days.forEach(x => put('day:' + x.d, x)); for (const k in d.pilot.subj) put('subj:' + k, d.pilot.subj[k]); d.google.gone.forEach(g => put('gone:' + g, 1));
+  d.sessions.forEach(x => put('sess:' + x.id, x)); d.days.forEach(x => put('day:' + x.d, x)); for (const k in d.pilot.subj) { const {topics, ...x} = d.pilot.subj[k]; put('subj:' + k, x); topics.forEach(t => put('tp:' + k + ':' + t, 1)); } // one piece per topic, so two devices can tick different ones d.google.gone.forEach(g => put('gone:' + g, 1));
   return o;
 }
 function join(o) {
   const all = p => Object.keys(o).filter(k => k.startsWith(p + ':')).sort().map(k => JSON.parse(o[k])), ids = p => Object.keys(o).filter(k => k.startsWith(p + ':')).sort().map(k => k.slice(p.length + 1)), one = k => o[k] === undefined ? undefined : JSON.parse(o[k]);
   const order = one('order:plan') || [], at = w => order.includes(w.id) ? order.indexOf(w.id) : 999, subj = {}; ids('subj').forEach(k => subj[k] = one('subj:' + k));
+  ids('tp').forEach(x => { const i = x.indexOf(':'), k = x.slice(0, i); if (subj[k]) subj[k].topics = [...new Set([...(subj[k].topics || []), x.slice(i + 1)])]; }); // older copies kept them inside the subject
   const seen = new Set(), events = all('ev').filter(e => !e.gid || (!seen.has(e.gid) && seen.add(e.gid)));
   return clean({units:one('set:units'), goal:one('set:goal'), rest:one('set:rest'), study:{...one('set:study'), off:ids('off').map(Number)}, plan:all('plan').sort((a, b) => at(a) - at(b)), log:all('log'), body:all('body'), active:one('active:now') || null, events, goals:all('goal'), sessions:all('sess'), days:all('day'),
     pilot:{first:one('set:first'), subj, miles:ids('mile'), flights:all('fly'), ex:ids('ex'), lessons:all('les'), icao:ids('wx')[0]}, google:{...(one('set:google') || {}), at:S.google.at, gone:ids('gone')}, school:one('set:school'), home:one('hm:layout'), chair:ids('cf'), drills:all('dr'), treats:Object.fromEntries(ids('tr').map(k => [k, one('tr:' + k)])), backupAt:S.backupAt});
@@ -1210,7 +1211,7 @@ function tickFocus() {
   while (!F.over && Date.now() >= F.end) {
     if (F.rest) { F.rest = false; F.i++; F.end += F.blocks[F.i] * 60000; msg = 'Break is over. Lock in.'; }
     else if (F.i < F.blocks.length - 1) { F.rest = true; F.end += BREAK * 60000; msg = 'Take a ' + BREAK + ' minute break.'; }
-    else { F.over = true; F.mins = F.blocks.reduce((a, b) => a + b, 0); msg = 'Session done. Well played.'; }
+    else { F.over = true; F.at = F.end; F.mins = F.blocks.reduce((a, b) => a + b, 0); msg = 'Session done. Well played.'; }
   }
   if (msg) { keepFocus(); alertMe(msg); if (ui.focus) render(); }
   const el = $('#focus-t'); if (el && !F.over) el.textContent = count(left());
@@ -1312,7 +1313,7 @@ function studyCard() {
   const exam = S.pilot.subj[subj].exam;
   return `<section class="ex routine study"><p class="muted small meta">${ic('clock', 16)}${suggestion()}</p>
     <select data-p="study-subj" aria-label="Subject">${list.map(k => `<option value="${k}" ${k === subj ? 'selected' : ''}>${SUBJ[k][0]}</option>`).join('')}</select>
-    <p class="muted small row between nowrap"><span class="clamp">${esc(topic)}</span>${exam >= dayKey() ? `<span>Exam in ${gap(exam)} days</span>` : ''}</p>
+    <p class="muted small row between nowrap"><span class="clamp">${esc(topic)}</span>${exam >= dayKey() ? `<span>Exam ${inDays(exam)}</span>` : ''}</p>
     <div class="go row nowrap"><div class="seg three grow">${Object.entries(LENGTHS).map(([v, [n]]) => `<button data-a="len" data-id="${v}" ${+v === length() ? 'aria-current="true"' : ''}>${n}</button>`).join('')}</div><button class="main-btn" data-a="focus-start">${ic('play')}Start</button></div></section>`;
 }
 function pilotCards() {
@@ -1332,16 +1333,29 @@ const quote = () => { const [q, who] = QUOTES[Math.round(noon(dayKey()) / 864e5)
 /* ---------- Weather: real reports for your airfield, from MET Norway. Kept on the device for 10 minutes. ---------- */
 const WXK = KEY + '-wx';
 let wxBusy = false, wxTry = 0;
+// Airfields with no report of their own in this source: where to look instead, nearest first.
+const NEARBY = {EIWT:['EIME', 'EIDW']};
 const wxSaved = () => { try { const w = JSON.parse(localStorage.getItem(WXK)); return w && w.id === S.pilot.icao ? w : null; } catch (e) { return null; } };
 async function loadWeather(id) {
   if (wxBusy || !navigator.onLine || Date.now() - wxTry < 60000) return;
   wxBusy = true; wxTry = Date.now();
   try {
-    const last = async kind => { const r = await fetch(`https://api.met.no/weatherapi/tafmetar/1.0/${kind}.txt?icao=${id}`); if (!r.ok) throw Error('busy'); return (await r.text()).split('\n').filter(x => x.trim()).pop() || ''; };
-    const [metar, taf] = await Promise.all([last('metar'), last('taf')]);
-    localStorage.setItem(WXK, JSON.stringify({id, at:Date.now(), metar:metar.replace(/=$/, ''), taf:taf.replace(/=$/, '')}));
+    const last = async (kind, at) => { const r = await fetch(`https://api.met.no/weatherapi/tafmetar/1.0/${kind}.txt?icao=${at}`); if (!r.ok) throw Error('busy'); return (await r.text()).split('\n').filter(x => x.trim()).pop() || ''; };
+    let from = id, metar = '', taf = '';
+    for (from of [id, ...(NEARBY[id] || [])]) { [metar, taf] = await Promise.all([last('metar', from), last('taf', from)]); if (metar) break; }
+    localStorage.setItem(WXK, JSON.stringify({id, from, at:Date.now(), metar:metar.replace(/=$/, ''), taf:taf.replace(/=$/, '')}));
     if (ui.tab === 'pilot' && !ui.focus && !midTyping()) render();
   } catch (e) {} finally { wxBusy = false; }
+}
+const SKY = {DZ:'drizzle', RA:'rain', SN:'snow', SG:'snow grains', PL:'ice pellets', GR:'hail', GS:'small hail', UP:'rain or snow', BR:'mist', FG:'fog', FU:'smoke', VA:'volcanic ash', DU:'dust', SA:'sand', HZ:'haze', SQ:'squalls', FC:'funnel cloud', SS:'sandstorm', DS:'dust storm'};
+const HOW = {MI:'shallow', PR:'partial', BC:'patches of', DR:'low drifting', BL:'blowing', FZ:'freezing', SH:'showers of', TS:'thunderstorm with'};
+// Weather codes such as -SHRA or BCFG in words.
+function skyWords(now) {
+  return [...now.matchAll(/ (\+|-|VC)?((?:MI|PR|BC|DR|BL|SH|TS|FZ)*)((?:DZ|RA|SN|SG|PL|GR|GS|UP|BR|FG|FU|VA|DU|SA|HZ|SQ|FC|SS|DS)*)(?= |$)/g)].filter(x => x[2] || x[3]).map(x => {
+    const how = x[2].match(/../g) || [], what = (x[3].match(/../g) || []).map(k => SKY[k]).join(' and ');
+    const t = ((x[1] === '-' ? 'light ' : x[1] === '+' ? 'heavy ' : '') + (what ? [...how.map(k => HOW[k]), what].join(' ') : how.includes('TS') ? 'thunderstorm' : 'showers') + (x[1] === 'VC' ? ' nearby' : ''));
+    return t[0].toUpperCase() + t.slice(1);
+  });
 }
 // The main parts of a report in plain words. The full report is shown under it.
 function plain(m) {
@@ -1349,6 +1363,7 @@ function plain(m) {
   const w = now.match(/ (\d{3}|VRB)(\d{2,3})(?:G(\d{2,3}))?KT/), v = now.match(/ (\d{4})(?= )/), t = now.match(/ (M?\d\d)\/(M?\d\d)?/), deg = x => +x.replace('M', '-');
   if (w) out.push(+w[2] ? `Wind ${w[1] === 'VRB' ? 'variable' : w[1] + '°'} ${+w[2]} kt${w[3] ? ', gusts ' + +w[3] : ''}` : 'Calm');
   if (/ CAVOK/.test(now)) out.push('CAVOK'); else if (v) out.push(v[1] === '9999' ? 'Visibility 10 km or more' : 'Visibility ' + +v[1] + ' m');
+  out.push(...skyWords(now));
   const c = [...now.matchAll(/ (FEW|SCT|BKN|OVC)(\d{3})(CB|TCU)?/g)].map(x => ({FEW:'Few', SCT:'Scattered', BKN:'Broken', OVC:'Overcast'})[x[1]] + ' ' + +x[2] * 100 + ' ft' + (x[3] ? ' ' + x[3] : ''));
   if (c.length) out.push(c.join(', '));
   if (t) out.push(deg(t[1]) + ' °C');
@@ -1367,7 +1382,7 @@ function weatherCard() {
   let seen = z ? Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), +z[1], +z[2], +z[3]) : 0;
   if (seen > Date.now() + 3600000) seen = Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, +z[1], +z[2], +z[3]);
   const old = seen && Date.now() - seen > 5400000;
-  return `<details class="box wx" data-k="wx" ${ui.open?.wx ? 'open' : ''}><summary><span class="muted small meta">${ic('sun', 16)}${id}${seen ? ', ' + new Date(seen).toISOString().slice(11, 16) + 'Z' : ''}${old ? '. Old report' : ''}</span><b>${esc(plain(w.metar) || 'No current report')}</b></summary>
+  return `<details class="box wx" data-k="wx" ${ui.open?.wx ? 'open' : ''}><summary><span class="muted small meta">${ic('sun', 16)}${w.from && w.from !== id ? w.from + ', nearest to ' + id : id}${seen ? ', ' + new Date(seen).toISOString().slice(11, 16) + 'Z' : ''}${old ? '. Old report' : ''}</span><b>${esc(plain(w.metar) || 'No current report')}</b></summary>
     <p class="small raw">${esc(w.metar)}</p><p class="small raw">${esc(w.taf)}</p><p class="muted small">Always check an official briefing before you fly.</p></details>`;
 }
 // Original practice questions: [subject, question, right answer, wrong, wrong, why].
@@ -1892,8 +1907,12 @@ const ACT = {
   focus() { ui.focus = true; render(true); },
   'focus-back'() { rec?.abort(); ui.focus = false; render(true); },
   'focus-pause'() { if (F.left != null) { F.end = Date.now() + F.left; delete F.left; } else F.left = left(); keepFocus(); render(); },
-  'focus-skip'() { delete F.left; F.end = Date.now(); if (!F.rest) F.blocks[F.i] = Math.round(worked() - F.blocks.slice(0, F.i).reduce((a, b) => a + b, 0)); tickFocus(); },
-  async 'focus-end'() { const m = worked(); if (m < 1) { if (await ask('Stop the timer? Less than a minute, so nothing is saved.', 'Stop')) { F = null; keepFocus(); render(true); } return; } if (await ask('End this session now?', 'End session')) { F.over = true; F.mins = m; keepFocus(); render(true); } },
+  'focus-skip'() {
+    if (!F.rest) F.blocks[F.i] = Math.round(worked() - F.blocks.slice(0, F.i).reduce((a, b) => a + b, 0)); // only the time you studied, worked out before the clock is moved
+    delete F.left; F.end = Date.now(); tickFocus();
+    if (F.over && F.mins < 1) { F = null; keepFocus(); ui.focus = false; render(true); toast('Less than a minute, so nothing is saved.'); }
+  },
+  async 'focus-end'() { const m = worked(); if (m < 1) { if (await ask('Stop the timer? Less than a minute, so nothing is saved.', 'Stop')) { F = null; keepFocus(); render(true); } return; } if (await ask('End this session now?', 'End session')) { F.over = true; F.at = Date.now(); F.mins = m; keepFocus(); render(true); } },
   async 'focus-drop'() { rec?.abort(); if (await ask('Throw this session away?', 'Do not save')) { F = null; keepFocus(); render(true); } },
   async 'cut-sess'(d) { if (await ask('Delete this study session?', 'Delete')) { S.sessions = S.sessions.filter(x => x.id !== d.id); save(); render(); } },
   off(d, b) { const i = +d.id, off = S.study.off || []; const next = off.includes(i) ? off.filter(x => x !== i) : [...off, i].sort(); if (next.length) S.study.off = next; else delete S.study.off; save(); render(); },
@@ -1999,10 +2018,10 @@ document.addEventListener('submit', e => { e.preventDefault(); const f = e.targe
     return toast(clash ? 'Saved. It clashes with study, so tap Plan again.' : 'Event saved.');
   }
   if (f.id === 'focus-form') {
-    const q = int(f.elements.q.value, 0, 999, 0), k = F.subj, topic = F.topic;
-    S.sessions.push({id:uid(), date:Date.now(), subj:k, topic, mins:int(F.mins, 1, 600, 1), q, wrong:int(f.elements.wrong.value, 0, q, 0), note:tidy(f.elements.note.value)});
+    const q = int(f.elements.q.value, 0, 999, 0), k = F.subj, topic = F.topic, at = F.at || Date.now(); // the day it finished, even if saved the next day
+    S.sessions.push({id:uid(), date:at, subj:k, topic, mins:int(F.mins, 1, 600, 1), q, wrong:int(f.elements.wrong.value, 0, q, 0), note:tidy(f.elements.note.value)});
     rec?.abort();
-    const done = f.elements.topic.checked, e = S.events.find(e => e.kind === 'study' && !e.done && e.subj === k && e.topic === topic && onDay(e, dayKey()));
+    const done = f.elements.topic.checked, e = S.events.find(e => e.kind === 'study' && !e.done && e.subj === k && e.topic === topic && onDay(e, dayKey(new Date(at))));
     if (done && SUBJ[k][1].includes(topic) && !S.pilot.subj[k].topics.includes(topic)) S.pilot.subj[k].topics.push(topic);
     if (e) { e.done = true; e.dirty = stamp(); }
     F = null; keepFocus(); f.reset(); ui.focus = false; changed(); render(true); return toast('Saved. ' + streak() + ' day study streak.');
