@@ -196,8 +196,11 @@ textarea{width:100%;background:var(--surface);border:1.5px solid var(--line);bor
 .line-item span{flex:none}
 .study ol{padding-left:20px;margin:0 0 14px}
 .timer{font-size:84px;line-height:1.1;font-weight:700;text-align:center;font-variant-numeric:tabular-nums;margin:24px 0}
-.tickline{display:flex;gap:10px;align-items:center;margin-bottom:16px}
-.tickline input{width:22px;min-height:22px;margin:0;flex:none}
+.steps{list-style:none;counter-reset:s;margin:0;padding:0}
+.steps li{counter-increment:s;position:relative;padding:8px 10px 8px 48px;border-radius:12px}
+.steps li::before{content:counter(s);position:absolute;left:8px;top:8px;width:28px;height:28px;border-radius:50%;background:var(--soft);display:grid;place-items:center;font-weight:600;font-size:14px}
+.steps [aria-current]{background:var(--soft)}.steps [aria-current]::before{background:var(--act);color:var(--on-act)}
+.tricks{margin:0;padding-left:20px}.tricks li{margin-bottom:6px}
 .study select{margin:8px 0 6px;background:var(--soft);border-color:transparent;font-weight:600}
 .study .seg{margin-bottom:8px}.study .seg button:not([aria-current]){background:var(--soft)}
 .study>p.row{margin:8px 0 2px}
@@ -443,7 +446,7 @@ const KIND = {event:'Event', study:'Study', fly:'Flying lesson'};
 const UNIT = {weight:'reps', reps:'reps', secs:'sec', mins:'min'};
 const PLATES = ['red','blue','yellow','green'];
 const KEY = 'fitness-tracker';
-const VERSION = 37; // keep the same as CACHE in sw.js
+const VERSION = 38; // keep the same as CACHE in sw.js
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -692,19 +695,17 @@ const long = m => (m >= 60 ? Math.floor(m / 60) + ' hr ' : '') + (m % 60 ? m % 6
 const onDay = (e, k) => e.d <= k && (e.e || e.d) >= k;
 const byTime = (a, b) => (a.d + (a.t || '00:00')) < (b.d + (b.t || '00:00')) ? -1 : 1;
 const calItem = e => e.school ? `<li class="item"><span><b>${esc(e.title)}</b><span class="muted small">${[e.t ? e.t + ', ' + long(e.m).trim() : 'All day', 'Private Radar', esc(e.where)].filter(Boolean).join('. ')}</span></span><span></span></li>` : `<li class="item"><button class="open" data-a="ev" data-id="${esc(e.id)}"><b>${esc(e.title)}</b><span class="muted small">${[e.t ? e.t + ', ' + long(e.m).trim() : e.kind === 'study' ? 'Any time' : 'All day', e.e ? 'Until ' + dstr(noon(e.e)) : '', e.kind === 'study' ? esc(e.topic) : ''].filter(Boolean).join('. ')}</span></button>${e.kind === 'study' ? `<button class="tick" data-a="did" data-id="${esc(e.id)}" aria-pressed="${e.done}" aria-label="${esc(e.title)} done">${svg('M5 12.500l4.500 4.500L19 7')}</button>` : '<span></span>'}</li>`;
-// Subjects being studied, soonest exam first, each with its next unticked topic.
+// Subjects being studied, soonest exam first.
 function studyQueue() {
   const T = dayKey(), P = S.pilot.subj, ks = Object.keys(SUBJ);
   let q = ks.filter(k => P[k].status === 'study'); if (!q.length) q = ks.filter(k => P[k].status === 'todo').slice(0, 1);
   return q.sort((a, b) => { const f = k => P[k].exam >= T && P[k].exam || '9'; return f(a) < f(b) ? -1 : f(a) > f(b) ? 1 : 0; });
 }
-const topicsLeft = k => SUBJ[k][1].filter(t => !S.pilot.subj[k].topics.includes(t));
 function planStudy() {
   const T = dayKey(), now = new Date(), O = S.study, from = mins(O.t), q = studyQueue();
   if (!q.length) return toast('No subjects left to study.');
   drop(e => e.auto && !e.done && e.d >= T);
   const busy = k => everything().some(e => !e.free && onDay(e, k) && (e.kind === 'study' || !e.t || e.e || (mins(e.t) < from + O.m && mins(e.t) + e.m > from)));
-  const left = Object.fromEntries(q.map(k => [k, topicsLeft(k).filter(t => !S.events.some(e => e.kind === 'study' && !e.done && e.d >= T && e.subj === k && e.topic === t))]));
   let made = 0, turn = 0, skipped = 0;
   for (let w = 0; w < 2; w++) {
     const days = []; for (let i = 0; i < 7; i++) { const k = addDays(T, w * 7 + i); if (k === T && now.getHours() * 60 + now.getMinutes() >= from) continue; if (busy(k)) skipped++; else days.push(k); }
@@ -712,7 +713,7 @@ function planStudy() {
     for (let i = 0; i < n; i++) {
       const d = days[Math.floor((i + .5) * days.length / n)], can = q.filter(k => !(S.pilot.subj[k].exam >= T) || S.pilot.subj[k].exam > d); if (!can.length) continue;
       const k = can[turn++ % can.length];
-      S.events.push({id:uid(), title:SUBJ[k][0], d, e:'', t:O.t, m:O.m, kind:'study', subj:k, topic:left[k].shift() || 'Practice questions', auto:true, done:false}); made++;
+      S.events.push({id:uid(), title:SUBJ[k][0], d, e:'', t:O.t, m:O.m, kind:'study', subj:k, topic:'', auto:true, done:false}); made++;
     }
   }
   changed(); render(); toast(made ? `${made} study sessions planned.${skipped ? ' Busy days skipped.' : ''}` : 'No free days found. Try another time.');
@@ -778,7 +779,7 @@ function eventForm() {
   return `<button class="icon-btn" data-back aria-label="Back" data-a="tab" data-t="calendar">${ic("left")}</button><h1>${isNew ? 'New event' : 'Edit event'}</h1><form id="ev-form">
   <label class="field">Type<select name="kind" data-p="ev-kind">${Object.entries(KIND).map(([k, t]) => `<option value="${k}" ${k === e.kind ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
   <label class="field" data-for="event fly">Name<input name="title" maxlength="200" value="${esc(e.kind === 'study' ? '' : e.title)}" placeholder="For example, wedding"></label>
-  <div data-for="study"><label class="field">Subject<select name="subj">${Object.keys(SUBJ).map(k => `<option value="${k}" ${k === e.subj ? 'selected' : ''}>${SUBJ[k][0]}</option>`).join('')}</select></label><label class="field">Topic<input name="topic" maxlength="80" value="${esc(e.topic)}" placeholder="Leave empty for the next topic"></label></div>
+  <div data-for="study"><label class="field">Subject<select name="subj">${Object.keys(SUBJ).map(k => `<option value="${k}" ${k === e.subj ? 'selected' : ''}>${SUBJ[k][0]}</option>`).join('')}</select></label><label class="field">Note<input name="topic" maxlength="80" value="${esc(e.topic)}" placeholder="Optional. For example, mock exam"></label></div>
   <div class="two field"><label>Day<input type="date" name="d" required value="${e.d}"></label><label>Last day<input type="date" name="e" value="${e.e}"></label></div>
   <div class="two field"><label>Start time<input type="time" name="t" value="${e.t}"></label><label>Length<select name="m">${lens.map(m => `<option value="${m}" ${m === e.m ? 'selected' : ''}>${long(m)}</option>`).join('')}</select></label></div>
   <p class="muted small">Leave the start time empty for all day. Last day is only for events over several days.</p>
@@ -1163,10 +1164,10 @@ function chairCard() {
     <button class="${done ? 'line-btn gray' : 'main-btn'}" data-a="chair">${done ? 'Undo' : 'Done'}</button></div>
     <details data-k="chair" ${ui.open?.chair ? 'open' : ''}><summary>${esc(d.label || (d.isNext ? 'Get ready' : 'Go over'))}: <b>${esc(d.title)}</b></summary><ol>${d.steps.map(x => `<li>${esc(x)}</li>`).join('')}</ol><p class="muted small">Use your aircraft's checklist and your instructor's way of doing it.</p></details></div>`;
 }
-function nextTopic() {
+// The subject planned for today, or the one with the soonest exam.
+function nextSubject() {
   const e = S.events.filter(e => e.kind === 'study' && !e.done && SUBJ[e.subj] && onDay(e, dayKey())).sort(byTime)[0];
-  if (e) return {subj:e.subj, topic:e.topic};
-  const k = studyQueue()[0]; return k ? {subj:k, topic:topicsLeft(k)[0] || 'Practice questions'} : null;
+  return e ? e.subj : studyQueue()[0] || '';
 }
 // Rambling speech or typing into short bullet points. Simple rules, not AI.
 function tidy(text) {
@@ -1193,7 +1194,32 @@ function dictate() {
   r.onend = () => { rec = null; live(false); if (heard && F) show(tidy($('#go-over')?.value || F.note)); if (failed) keyboard(); };
   try { r.start(); rec = r; live(true); } catch { keyboard(); }
 }
-const STEPS = {learn:'Read the topic, then write a recall sheet or flip notes from memory.', test:'Do a question bank set. Note what you got wrong and why.'};
+// How to study each subject: method, how to learn it, how to recall it, and memory tricks.
+const METHOD = {
+  law:['Flash cards', 'One rule or number per card. Say it before you flip it.', 'Fill in the VMC minima table from memory.', ['Converging? If they are on your right, you give way.', 'Head on? Both turn right.', 'Steady green on final: clear to land. Steady red in the air: give way and keep circling.']],
+  hum:['Compare pairs', 'Put look-alikes side by side: hypoxia and hyperventilation.', 'List the signs of each from memory.', ['IMSAFE: illness, medication, stress, alcohol, fatigue, eating.', 'Night eyes take about 30 minutes. One bright light resets them.', 'Ears hurt more going down than going up. Never fly with a cold.']],
+  met:['Draw it', 'Draw a warm front and a cold front from the side. Label cloud, rain and wind.', 'Decode a real METAR and TAF. No key.', ['Back to the wind, low pressure is on your left (northern hemisphere).', 'From high to low, look out below: you are lower than the altimeter says.', 'Warm front: layers and steady rain. Cold front: heaped cloud and showers.']],
+  com:['Say it out loud', 'Say each call as if you were in the aircraft.', 'Record a full mayday call. Check it against the book.', ['Who you are calling, who you are, where you are, what you want.', 'Mayday: in danger now, need help now. Pan-pan: urgent, but not in danger yet.', '7500 hijack. 7600 radio failed. 7700 emergency.']],
+  pof:['Explain why', 'Draw the forces in a climb, a turn and a glide.', 'Teach it out loud in simple words. Gaps show what to re-read.', ['Same angle of attack: twice the speed gives four times the lift.', 'A wing stalls at an angle, not at a speed.', 'A level 60 degree turn doubles the load. Stall speed goes up about 40%.']],
+  ops:['What would I do?', 'Read one emergency. Close the book.', 'Say your actions in order, then check.', ['Wake turbulence: stay above the big one, land past where it landed.', 'Wake is worst behind heavy, clean and slow.', 'Aviate, navigate, communicate. In that order.']],
+  fpp:['Worked examples', 'Follow one solved example, line by line.', 'Cover it. Do the same one again with new numbers.', ['Weight times arm gives moment. Total moment divided by total weight gives the balance point.', 'Hot, high, humid: longer take-off, weaker climb.', '10% more weight means about 20% more take-off distance.']],
+  agk:['Label it', 'Sketch the system: fuel, electrics or instruments.', 'Label a blank copy from memory.', ['Airspeed uses pitot and static. The altimeter and climb gauge use static only.', 'Carb ice with a fixed propeller: the first sign is a drop in rpm.', 'Pitot and its drain both blocked: airspeed acts like an altimeter.']],
+  nav:['Do the sums', 'Work one full leg: track, wind, heading, time, fuel.', 'Do a second leg with no notes.', ['1 in 60: miles off, times 60, divided by miles flown, gives degrees off track.', 'Variation west, magnetic best. Variation east, magnetic least.', 'Most drift, in degrees: wind speed times 60, divided by airspeed.']]
+};
+// One 25 minute round. Recall comes before and after reading, because that is what makes it stick.
+const ROUND = [3, 10, 7, 5];
+const roundSteps = k => [['Remember', 'No notes. Write what you know from last time.'], ['Learn', METHOD[k][1]], ['Close the book', METHOD[k][2]], ['Test', 'Do 5 practice questions. Note why you got any wrong.']];
+const stepNow = () => { const m = 25 - left() / 60000; let at = 0, sum = 0; while (at < 3 && m >= (sum += ROUND[at])) at++; return at; };
+const stepList = (k, on = -1) => `<ol class="steps" id="steps">${roundSteps(k).map(([t, x], i) => `<li${i === on ? ' aria-current="step"' : ''}><span class="row between"><b>${t}</b><span class="muted small">${ROUND[i]} min</span></span><span>${x}</span></li>`).join('')}</ol>`;
+// What you said to go over, the last time you studied this subject.
+const goOver = k => { const x = [...S.sessions].reverse().find(x => x.subj === k); return x && x.note ? `<section class="card"><h3>Go over from last time</h3><p class="bullets">${esc(x.note)}</p></section>` : ''; };
+function methodPage() {
+  const k = ui.method, rounds = LENGTHS[length()][1].length;
+  return `<button class="icon-btn" data-back aria-label="Back" data-a="method" data-id="">${ic('left')}</button><h1>${SUBJ[k][0]}</h1><p class="muted">Method: ${METHOD[k][0]}</p>
+  ${goOver(k)}<section class="card">${stepList(k)}${rounds > 1 ? `<p class="muted small">${rounds} rounds, with a ${BREAK} minute break between. Pick a new part each round.</p>` : ''}</section>
+  <section class="card"><h3>Memory tricks</h3><ul class="tricks">${METHOD[k][3].map(x => `<li>${x}</li>`).join('')}</ul></section>
+  <button class="main-btn" data-a="focus-start">${ic('play')}Start the timer</button><p class="muted small">${LENGTHS[length()][0]}. Use your school's way where it differs.</p>`;
+}
 // Today's advice from what you picked, any flying, and what happened yesterday.
 function todayPlan() {
   const k = dayKey(), y = addDays(k, -1), p = planFor(k), fly = booked(k), short = fly || p === 'out';
@@ -1224,27 +1250,26 @@ function tickFocus() {
     else { F.over = true; F.at = F.end; F.mins = F.blocks.reduce((a, b) => a + b, 0); msg = 'Session done. Well played.'; }
   }
   if (msg) { keepFocus(); alertMe(msg); if (ui.focus) render(); }
-  const el = $('#focus-t'); if (el && !F.over) el.textContent = count(left());
+  const el = $('#focus-t'); if (el && !F.over) { el.textContent = count(left()); const at = stepNow(); $('#steps')?.querySelectorAll('li').forEach((x, i) => i === at ? x.setAttribute('aria-current', 'step') : x.removeAttribute('aria-current')); }
 }
 setInterval(tickFocus, 500);
 function focusPage() {
-  const name = `${esc(SUBJ[F.subj][0])}: ${esc(F.topic)}`;
+  const name = SUBJ[F.subj][0];
   if (F.over) return `<h1>Session done</h1>${hero('Studied', Math.round(F.mins), 'min', name, 1, 1)}
     <form id="focus-form"><div class="two"><label class="field">Questions done<input name="q" inputmode="numeric"></label><label class="field">Got wrong<input name="wrong" inputmode="numeric"></label></div>
     <div class="field"><div class="row between"><label for="go-over">Go over again</label><button type="button" class="mic" data-a="dictate" aria-label="Dictate" aria-pressed="${!!rec}">${MIC}</button></div><textarea id="go-over" name="note" rows="4" maxlength="600" placeholder="Optional. Tap the mic and talk.">${esc(F.note || '')}</textarea></div>
-    <label class="tickline"><input type="checkbox" name="topic"> I have finished this topic</label>
     <button class="main-btn">Save session</button></form><button class="text-btn danger" data-a="focus-drop">Do not save</button>`;
   return `<button class="icon-btn" data-back aria-label="Back" data-a="focus-back">${ic("left")}</button><h1>${F.rest ? 'Break' : 'Lock in'}</h1><p class="muted">${name}</p>
   <p class="timer" id="focus-t" role="timer">${count(left())}</p>
-  <p>${F.rest ? 'Stand up, get water, look away from the screen.' : F.i || F.blocks.length === 1 ? STEPS.test : STEPS.learn}</p>
-  <p class="muted small">Block ${F.i + 1} of ${F.blocks.length}. Keep the app open to hear the alerts.</p>
+  ${F.rest ? '<p>Stand up, get water, look away from the screen.</p>' : `<section class="card">${stepList(F.subj, stepNow())}</section>`}
+  <p class="muted small">Round ${F.i + 1} of ${F.blocks.length}. Keep the app open to hear the alerts.</p>
   <button class="main-btn" data-a="focus-pause">${F.left != null ? 'Carry on' : 'Pause'}</button>
   <div class="row between"><button class="text-btn" data-a="focus-skip">Skip ahead</button><button class="text-btn danger" data-a="focus-end">End session</button></div>`;
 }
 function studyLog() {
   const week = S.sessions.filter(x => x.date >= weekStart()).reduce((a, x) => a + x.mins, 0);
   return `${stats([['This week', long(week).trim() || '0 min'], ['Streak', streak() + (streak() === 1 ? ' day' : ' days')]])}
-  ${S.sessions.length ? `<ul class="list">${[...S.sessions].reverse().slice(0, 10).map(x => `<li class="item"><span><b>${esc((SUBJ[x.subj] || ['Study'])[0])}</b><span class="muted small">${dstr(x.date)}. ${x.mins} min${x.q ? '. ' + (x.q - x.wrong) + ' of ' + x.q + ' right' : ''}. ${esc(x.topic)}</span>${x.note ? `<span class="muted small bullets">${esc(x.note)}</span>` : ''}</span><button class="text-btn small danger" data-a="cut-sess" data-id="${esc(x.id)}">Delete</button></li>`).join('')}</ul>` : '<p class="muted">Finished study sessions show up here.</p>'}`;
+  ${S.sessions.length ? `<ul class="list">${[...S.sessions].reverse().slice(0, 10).map(x => `<li class="item"><span><b>${esc((SUBJ[x.subj] || ['Study'])[0])}</b><span class="muted small">${dstr(x.date)}. ${x.mins} min${x.q ? '. ' + (x.q - x.wrong) + ' of ' + x.q + ' right' : ''}</span>${x.note ? `<span class="muted small bullets">${esc(x.note)}</span>` : ''}</span><button class="text-btn small danger" data-a="cut-sess" data-id="${esc(x.id)}">Delete</button></li>`).join('')}</ul>` : '<p class="muted">Finished study sessions show up here.</p>'}`;
 }
 
 /* ---------- Today ---------- */
@@ -1332,18 +1357,18 @@ function streakCards() {
 // The Study card lists what you are studying. With nothing marked, it lists what you have not passed.
 function studyPick() {
   const all = Object.keys(SUBJ), on = all.filter(k => S.pilot.subj[k].status === 'study'), left = all.filter(k => S.pilot.subj[k].status !== 'pass');
-  const list = on.length ? on : left.length ? left : all, n = nextTopic();
-  const subj = list.includes(ui.subjNow) ? ui.subjNow : n && list.includes(n.subj) ? n.subj : list[0];
-  return {list, subj, topic:n && n.subj === subj ? n.topic : topicsLeft(subj)[0] || 'Practice questions'};
+  const list = on.length ? on : left.length ? left : all, n = nextSubject();
+  const subj = list.includes(ui.subjNow) ? ui.subjNow : list.includes(n) ? n : list[0];
+  return {list, subj};
 }
 function studyCard() {
   if (F) return '<section class="card"><h3>Study timer is on</h3><button class="main-btn" data-a="focus">Back to timer</button></section>';
-  const {list, subj, topic} = studyPick();
+  const {list, subj} = studyPick();
   const exam = S.pilot.subj[subj].exam;
   return `<section class="ex routine study"><p class="muted small meta">${ic('clock', 16)}${suggestion()}</p>
     <select data-p="study-subj" aria-label="Subject">${list.map(k => `<option value="${k}" ${k === subj ? 'selected' : ''}>${SUBJ[k][0]}</option>`).join('')}</select>
-    <p class="muted small row between nowrap"><span class="clamp">${esc(topic)}</span>${exam >= dayKey() ? `<span>Exam ${inDays(exam)}</span>` : ''}</p>
-    <div class="go row nowrap"><div class="seg three grow">${Object.entries(LENGTHS).map(([v, [n]]) => `<button data-a="len" data-id="${v}" ${+v === length() ? 'aria-current="true"' : ''}>${n}</button>`).join('')}</div><button class="main-btn" data-a="focus-start">${ic('play')}Start</button></div></section>`;
+    ${exam >= dayKey() ? `<p class="muted small">Exam ${inDays(exam)}</p>` : ''}
+    <div class="go row nowrap"><div class="seg three grow">${Object.entries(LENGTHS).map(([v, [n]]) => `<button data-a="len" data-id="${v}" ${+v === length() ? 'aria-current="true"' : ''}>${n}</button>`).join('')}</div><button class="main-btn" data-a="method" data-id="${subj}">${ic('play')}Start</button></div></section>`;
 }
 function pilotCards() {
   const bar = (n, m, of) => `<div class="mini"><span>${n}</span><b>${hrs(m)} of ${of}</b><i style="--w:${Math.min(100, m / of / .6)}%"></i></div>`;
@@ -1499,6 +1524,7 @@ function today() {
   if (ui.streak) return streakPage();
   if (ui.arrange) return arrange(L);
   if (ui.choose) return choosePage();
+  if (ui.method) return methodPage();
   return head + note + dayOrder(L.order.filter(k => !L.off.includes(k))).map(k => part[k]()).join('') + `<button class="edit-home" data-a="arrange">${ic('sliders')}Edit</button>`;
 }
 const elapsed = () => { const s = Math.max(0, Math.floor((Date.now() - S.active.date) / 1000)); return (s >= 3600 ? Math.floor(s / 3600) + ':' + String(Math.floor(s / 60) % 60).padStart(2, '0') : Math.floor(s / 60)) + ':' + String(s % 60).padStart(2, '0'); };
@@ -1655,7 +1681,7 @@ const WIDE = matchMedia('(min-width:900px) and (pointer:fine)');
 const SIDE = ['Workout', 'Back up your data', 'Exam deadline', 'Flight hours', 'Big steps', 'Plan my study', 'Body weight'];
 function widen() {
   const app = $('#app'), settings = ui.tab === 'settings';
-  const form = !!(ui.focus || ui.ev || ui.set || ui.arrange || ui.choose || ui.streak || ui.pp || ui.subj || ui.edit || (ui.tab === 'fitness' && (ui.view || ui.pick || ui.ex || ui.routine || (ui.sub === 'train' && S.active))));
+  const form = !!(ui.focus || ui.ev || ui.set || ui.arrange || ui.choose || ui.method || ui.streak || ui.pp || ui.subj || ui.edit || (ui.tab === 'fitness' && (ui.view || ui.pick || ui.ex || ui.routine || (ui.sub === 'train' && S.active))));
   app.dataset.tab = ui.tab; app.className = form ? 'form' : '';
   if (!WIDE.matches || form) return;
   const el = (tag, cls) => Object.assign(document.createElement(tag), {className:cls});
@@ -1675,7 +1701,7 @@ WIDE.addEventListener('change', () => { if (!typing()) render(); });
 // Each screen remembers how far down you were, so Back returns you there.
 const places = {};
 let shown = '';
-const screenKey = () => [ui.tab, ui.tab === 'fitness' ? ui.sub : ui.tab === 'calendar' ? calView() : '', ui.pp, ui.subj, ui.view, ui.ex, ui.edit, ui.pick, ui.ev, ui.focus, ui.routine, ui.set, ui.arrange, ui.choose, ui.streak].map(x => x || '').join('|');
+const screenKey = () => [ui.tab, ui.tab === 'fitness' ? ui.sub : ui.tab === 'calendar' ? calView() : '', ui.pp, ui.subj, ui.view, ui.ex, ui.edit, ui.pick, ui.ev, ui.focus, ui.routine, ui.set, ui.arrange, ui.choose, ui.method, ui.streak].map(x => x || '').join('|');
 // Remember which Today panels are open, so a refresh does not snap them shut.
 document.addEventListener('toggle', e => { const k = e.target.dataset?.k; if (k) (ui.open ||= {})[k] = e.target.open; }, true);
 const inWorkout = () => !!(S.active && !ui.min && !ui.focus && ui.tab === 'fitness' && ui.sub === 'train' && !ui.pick && !ui.ex && !ui.view);
@@ -1719,6 +1745,7 @@ function swipe(step) {
   if (step < 0 && ui.home === screenKey()) { ui.home = null; ui.back = true; ACT.tab({t:'today'}); slide($('#app'), step); return; } // came from Today, so back to Today
   if (ui.streak) { if (step < 0) { ui.back = true; ui.streak = null; render(true); slide($('#app'), step); } return; }
   if (ui.choose) { if (step < 0) { ui.back = true; ui.choose = ui.choose === 'order' ? 'pick' : null; render(true); slide($('#app'), step); } return; }
+  if (ui.method) { if (step < 0) { ui.back = true; ui.method = null; render(true); slide($('#app'), step); } return; }
   if (ui.arrange) { if (step < 0) { ui.back = true; ui.arrange = null; render(true); slide($('#app'), step); } return; }
   if (ui.set || ui.pp || ui.subj || ui.edit || ui.view || ui.pick || ui.ex || ui.routine) { if (step > 0) return; ui.back = true; if (ui.set) ui.set = null; else if (ui.pick) ui.pick = null; else if (ui.view) ui.view = null; else if (ui.ex) ui.ex = null; else if (ui.subj) ui.subj = null; else if (ui.pp || ui.edit) ui.pp = ui.edit = null; else ui.routine = null; } // swipe right goes back
   else {
@@ -1893,7 +1920,7 @@ const ACT = {
   'part-off'(d) { const L = homeLayout(); L.off.push(d.id); saveHome(L); render(); },
   'part-on'(d) { const L = homeLayout(); saveHome({order:[...L.order.filter(k => k !== d.id), d.id], off:L.off.filter(k => k !== d.id)}); render(); },
   look(d) { setLook(d.t); render(); },
-  tab(d) { rec?.abort(); ui.focus = false; ui.tab = d.t; ui.edit = ui.pp = ui.subj = ui.ev = ui.view = ui.pick = ui.ex = ui.routine = ui.arrange = ui.choose = ui.streak = null; ui.set = d.set || null; if (d.t === 'fitness') ui.sub = 'train'; ui.min = !!S.active; render(true); },
+  tab(d) { rec?.abort(); ui.focus = false; ui.tab = d.t; ui.edit = ui.pp = ui.subj = ui.ev = ui.view = ui.pick = ui.ex = ui.routine = ui.arrange = ui.choose = ui.method = ui.streak = null; ui.set = d.set || null; if (d.t === 'fitness') ui.sub = 'train'; ui.min = !!S.active; render(true); },
   // Back to the page you were on, with the workout waiting in the bar above the menu.
   hide() { const f = ui.from || {tab:'fitness', sub:'train'}; Object.assign(ui, f, {min:true, ex:null, view:null, pick:null, edit:null}); ui.back = true; render(true); },
   resume() { Object.assign(ui, {tab:'fitness', sub:'train', min:false, ex:null, view:null, pick:null, edit:null, pp:null, subj:null, ev:null, focus:false}); render(true); },
@@ -1912,12 +1939,7 @@ const ACT = {
   async 'cloud-out'() { if (await ask('Sign out on this device? Your info stays here, but it stops updating.', 'Sign out')) { cloudOut(); localStorage.removeItem(TK); render(true); } },
   async unlink() { if (await ask('Disconnect Google? Events that came from Google leave this app. Your Google Calendar stays the same.', 'Disconnect')) { localStorage.removeItem(TK); S.events = S.events.filter(e => !e.google); S.google = {id:'', who:'', at:0, gone:[]}; S.school.list = []; save(); render(); } },
   lesson() { ui.tab = 'calendar'; ui.ev = 'new'; render(true); $('#ev-form').kind.value = 'fly'; syncKind(); },
-  'study-today'() { const k = studyQueue()[0], tp = topicsLeft(k)[0], later = tp && S.events.filter(e => e.kind === 'study' && !e.done && e.subj === k && e.topic === tp && e.d > dayKey()).sort(byTime)[0];
-    if (later) Object.assign(later, {d:dayKey(), t:'', auto:false, dirty:stamp()}); // already planned: bring it forward
-    else S.events.push({id:uid(), title:SUBJ[k][0], d:dayKey(), e:'', t:'', m:S.study.m, kind:'study', subj:k, topic:topicsLeft(k)[0] || 'Practice questions', auto:false, done:false}); changed(); render(); },
-  did(d) { const e = S.events.find(e => e.id === d.id), x = S.pilot.subj[e.subj]; e.done = !e.done; e.dirty = stamp();
-    if (x && SUBJ[e.subj][1].includes(e.topic)) { x.topics = x.topics.filter(t => t !== e.topic); if (e.done) x.topics.push(e.topic); }
-    changed(); render(); if (e.done) toast('Nice. Topic ticked off.'); },
+  did(d) { const e = S.events.find(e => e.id === d.id); e.done = !e.done; e.dirty = stamp(); changed(); render(); if (e.done) toast('Nice. Session done.'); },
   topic(d) { const x = S.pilot.subj[ui.subj]; x.topics = x.topics.includes(d.id) ? x.topics.filter(t => t !== d.id) : [...x.topics, d.id]; save(); render(); },
   ex(d) { const P = S.pilot; P.ex = P.ex.includes(d.id) ? P.ex.filter(k => k !== d.id) : [...P.ex, d.id]; save(); render(); },
   mile(d) { const P = S.pilot; P.miles = P.miles.includes(d.id) ? P.miles.filter(m => m !== d.id) : [...P.miles, d.id]; save(); render(); },
@@ -1952,7 +1974,8 @@ const ACT = {
   len(d) { ui.len = +d.id; render(); },
   goto(d) { ui.tab = 'pilot'; ui.pp = d.id; render(true); },
   answer(d) { localStorage.setItem(KEY + '-quiz', JSON.stringify({d:dayKey(), i:+d.id})); render(); },
-  'focus-start'() { const n = nextTopic(), {subj, topic} = studyPick(), t = n && n.subj === subj ? n : {subj, topic}, blocks = LENGTHS[length()][1].slice(); F = {...t, blocks, i:0, rest:false, end:Date.now() + blocks[0] * 60000}; keepFocus();
+  method(d) { ui.method = SUBJ[d.id] ? d.id : null; render(true); },
+  'focus-start'() { const subj = ui.method || studyPick().subj, blocks = LENGTHS[length()][1].slice(); ui.method = null; F = {subj, blocks, i:0, rest:false, end:Date.now() + blocks[0] * 60000}; keepFocus();
     try { audio = audio || new (window.AudioContext || webkitAudioContext)(); audio.resume(); } catch (e) {}
     try { if (Notification.permission === 'default') Notification.requestPermission(); } catch (e) {}
     ui.focus = true; awake(); render(true); },
@@ -2064,17 +2087,16 @@ document.addEventListener('submit', e => { e.preventDefault(); const f = e.targe
     if (!study && !g('title') && kind === 'event') return toast('Give the event a name.');
     if (g('e') && g('e') < d) return toast('The last day is before the first day.');
     const old = S.events.find(e => e.id === ui.ev), subj = study ? g('subj') : '';
-    const ev = {id:old ? old.id : uid(), title:study ? SUBJ[subj][0] : g('title') || 'Flying lesson', d, e:g('e') > d ? g('e') : '', t:isTime(g('t')), m:+g('m'), kind, subj, topic:study ? g('topic') || topicsLeft(subj)[0] || 'Practice questions' : '', auto:false, done:old ? old.done : false, gid:old ? old.gid : '', google:old ? old.google : false, free:old ? old.free : false, dirty:stamp()};
+    const ev = {id:old ? old.id : uid(), title:study ? SUBJ[subj][0] : g('title') || 'Flying lesson', d, e:g('e') > d ? g('e') : '', t:isTime(g('t')), m:+g('m'), kind, subj, topic:study ? g('topic') : '', auto:false, done:old ? old.done : false, gid:old ? old.gid : '', google:old ? old.google : false, free:old ? old.free : false, dirty:stamp()};
     S.events = S.events.filter(e => e.id !== ev.id).concat(ev); ui.ev = null; changed(); render(true);
     const clash = !study && S.events.some(e => e.auto && !e.done && onDay(ev, e.d) && (!ev.t || ev.e || (mins(ev.t) < mins(e.t) + e.m && mins(ev.t) + ev.m > mins(e.t))));
     return toast(clash ? 'Saved. It clashes with study, so tap Plan again.' : 'Event saved.');
   }
   if (f.id === 'focus-form') {
-    const q = int(f.elements.q.value, 0, 999, 0), k = F.subj, topic = F.topic, at = F.at || Date.now(); // the day it finished, even if saved the next day
-    S.sessions.push({id:uid(), date:at, subj:k, topic, mins:int(F.mins, 1, 600, 1), q, wrong:int(f.elements.wrong.value, 0, q, 0), note:tidy(f.elements.note.value)});
+    const q = int(f.elements.q.value, 0, 999, 0), k = F.subj, at = F.at || Date.now(); // the day it finished, even if saved the next day
+    S.sessions.push({id:uid(), date:at, subj:k, mins:int(F.mins, 1, 600, 1), q, wrong:int(f.elements.wrong.value, 0, q, 0), note:tidy(f.elements.note.value)});
     rec?.abort();
-    const done = f.elements.topic.checked, e = S.events.find(e => e.kind === 'study' && !e.done && e.subj === k && e.topic === topic && onDay(e, dayKey(new Date(at))));
-    if (done && SUBJ[k][1].includes(topic) && !S.pilot.subj[k].topics.includes(topic)) S.pilot.subj[k].topics.push(topic);
+    const e = S.events.find(e => e.kind === 'study' && !e.done && e.subj === k && onDay(e, dayKey(new Date(at))));
     if (e) { e.done = true; e.dirty = stamp(); }
     F = null; keepFocus(); f.reset(); ui.focus = false; changed(); render(true); return toast('Saved. ' + streak() + ' day study streak.');
   }
