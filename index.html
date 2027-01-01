@@ -195,6 +195,7 @@ textarea{width:100%;background:var(--surface);border:1.5px solid var(--line);bor
 .line-item b{font-weight:600;min-width:0;overflow-wrap:anywhere}
 .line-item span{flex:none}
 .study ol{padding-left:20px;margin:0 0 14px}
+.timer.in-card{font-size:32px;margin:0}
 .timer{font-size:84px;line-height:1.1;font-weight:700;text-align:center;font-variant-numeric:tabular-nums;margin:24px 0}
 .steps{list-style:none;counter-reset:s;margin:0;padding:0}
 .steps li{counter-increment:s;position:relative;padding:8px 10px 8px 48px;border-radius:12px}
@@ -448,7 +449,7 @@ const KIND = {event:'Event', study:'Study', fly:'Flying lesson'};
 const UNIT = {weight:'reps', reps:'reps', secs:'sec', mins:'min'};
 const PLATES = ['red','blue','yellow','green'];
 const KEY = 'fitness-tracker';
-const VERSION = 39; // keep the same as CACHE in sw.js
+const VERSION = 40; // keep the same as CACHE in sw.js
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -459,12 +460,19 @@ const int = (v, lo, hi, d) => { const n = Math.round(num(v) ?? NaN); return isFi
 const starterPlan = () => STARTER.map(([name, ex]) => ({id:uid(), name, ex:ex.map(([name, type, sets, target]) => ({id:uid(), name, type, sets, target}))}));
 // A new copy holds nothing personal: this code is public.
 const cleanPlan = w => ({id:String(w.id || uid()), name:String(w.name ?? 'Workout').slice(0, 80), ex:(w.ex || []).map(cleanEx)});
-const fresh = () => ({nav:cleanNav(), prep:[], flown:[], fset:cleanFset(), units:'kg', goal:3, rest:90, plan:[], log:[], body:[], active:null, backupAt:0, chair:[], drills:[], treats:{}, ...life({})});
+const fresh = () => ({focus:null, nav:cleanNav(), prep:[], flown:[], fset:cleanFset(), units:'kg', goal:3, rest:90, plan:[], log:[], body:[], active:null, backupAt:0, chair:[], drills:[], treats:{}, ...life({})});
 // Nav flight prep: the day it is for, fuel in litres and runway lengths in metres. Ticks are 'day:step-item' in S.prep.
 const FUEL = ['burn', 'taxi', 'trip', 'extra', 'div', 'res', 'have'], RUN = ['to', 'tor', 'la', 'lar'];
 const cleanNav = (n = {}) => { const o = {d:isDay(n.d), skip:(n.skip || []).filter(isDay).slice(-20)}; for (const k of [...FUEL, ...RUN]) { const v = n[k] == null ? null : num(n[k]); o[k] = v == null ? null : Math.min(v, 99999); } return o; };
 const FSET = {fuel:['us', 'l', 'uk'], weight:['lb', 'kg'], runway:['m', 'ft'], temp:['c', 'f'], both:['yes', 'no'], chair:['both', 'nav', 'check']};
 const cleanFset = (f = {}) => Object.fromEntries(Object.entries(FSET).map(([k, v]) => [k, v.includes(f[k]) ? f[k] : v[0]]));
+// The study timer, as it was when you last tapped something. It can come from another device, so check every part.
+function cleanFocus(f) {
+  const end = f ? +f.end : NaN; if (!f || !Object.keys(SUBJ).includes(f.subj) || !Array.isArray(f.blocks) || !f.blocks.length || !(end > 0 && end < 1e14)) return null;
+  const blocks = f.blocks.slice(0, 8).map(b => int(b, 0, 600, 0)), left = f.left == null ? null : num(f.left);
+  return {id:String(f.id || uid()).slice(0, 40), subj:f.subj, blocks, i:int(f.i, 0, blocks.length - 1, 0), rest:!!f.rest, end, ...(left == null ? {} : {left:Math.min(left, 36e6)}),
+    ...(f.over ? {over:true, at:+f.at > 0 && +f.at < 1e14 ? +f.at : end, mins:Math.min(num(f.mins) || 0, 600)} : {}), note:String(f.note || '').slice(0, 600)};
+}
 const cleanEx = x => ({id:String(x.id || uid()), name:String(x.name ?? 'Exercise').slice(0, 80), type:TYPES[x.type] ? x.type : 'reps', sets:int(x.sets, 1, 20, 3), target:int(x.target, 1, 999, 10)});
 const isDay = v => /^\d{4}-\d\d-\d\d$/.test(v) && !isNaN(new Date(v + 'T12:00')) ? v : '';
 const isTime = v => /^([01]\d|2[0-3]):[0-5]\d$/.test(v) ? v : '';
@@ -502,7 +510,7 @@ function clean(d) {
     plan:d.plan.map(cleanPlan),
     log:d.log.map(cleanSession).sort((a, b) => a.date - b.date),
     body:(d.body || []).filter(b => num(b.v) && /^\d{4}-\d\d-\d\d$/.test(b.d)).map(b => ({d:b.d, v:num(b.v)})).sort((a, b) => a.d < b.d ? -1 : 1),
-    active:d.active ? cleanSession(d.active) : null, backupAt:+d.backupAt || 0, ...life(d),
+    active:d.active ? cleanSession(d.active) : null, focus:cleanFocus(d.focus), backupAt:+d.backupAt || 0, ...life(d),
     drills:cleanDrills(d.drills), nav:cleanNav(d.nav || {}), fset:cleanFset(d.fset || {}),
     prep:[...new Set((d.prep || []).filter(k => /^\d{4}-\d\d-\d\d:\d{1,2}-\d$/.test(k)))].sort(),
     flown:(d.flown || []).filter(x => x && isDay(x.d)).map(x => ({id:String(x.id).slice(0, 200), d:x.d, f:!!x.f})), // bookings you have answered
@@ -933,7 +941,7 @@ C.key = C.key || CLOUD.key; C.db = C.db || CLOUD.db;
 if (CLOUD.key) { C.key = CLOUD.key; C.db = CLOUD.db; }
 let R = null, es = null, esAt = 0, idTok = '', idExp = 0, pushT, pushing = false, recT, openT, cloudBad = '', lastKey = 0;
 function cloudSave() { try { localStorage.setItem(CK, JSON.stringify(C)); } catch (e) {} }
-const PIECES = /^(set|order|plan|log|body|active|ev|goal|subj|mile|fly|gone|sess|day|off|ex|les|wx|hm|cf|dr|tr|tp|nv|fs|np|fl):/;
+const PIECES = /^(set|order|plan|log|body|active|ev|goal|subj|mile|fly|gone|sess|day|off|ex|les|wx|hm|cf|dr|tr|tp|nv|fs|np|fl|fc):/;
 // Split all the info into small pieces, so two devices can change different things at once.
 function flat(from) {
   const d = clean(JSON.parse(JSON.stringify(from))), o = {}, put = (k, v) => { o[k] = JSON.stringify(v); };
@@ -942,6 +950,7 @@ function flat(from) {
   put('nv:prep', d.nav); put('fs:set', d.fset); d.prep.forEach(k => put('np:' + k, 1)); d.flown.forEach(x => put('fl:' + x.id, x));
   put('order:plan', d.plan.map(w => w.id)); d.plan.forEach(w => put('plan:' + w.id, w)); d.log.forEach(l => put('log:' + l.id, l)); d.body.forEach(b => put('body:' + b.d, b));
   if (d.active) put('active:now', d.active);
+  if (d.focus) put('fc:now', d.focus);
   d.chair.forEach(k => put('cf:' + k, 1));
   d.drills.forEach(c => put('dr:' + c.id, c));
   for (const k in d.treats) put('tr:' + k, d.treats[k]);
@@ -957,12 +966,12 @@ function join(o) {
   const order = one('order:plan') || [], at = w => order.includes(w.id) ? order.indexOf(w.id) : 999, subj = {}; ids('subj').forEach(k => subj[k] = one('subj:' + k));
   ids('tp').forEach(x => { const i = x.indexOf(':'), k = x.slice(0, i); if (subj[k]) subj[k].topics = [...new Set([...(subj[k].topics || []), x.slice(i + 1)])]; }); // older copies kept them inside the subject
   const seen = new Set(), events = all('ev').filter(e => !e.gid || (!seen.has(e.gid) && seen.add(e.gid)));
-  return clean({units:one('set:units'), goal:one('set:goal'), rest:one('set:rest'), study:{...one('set:study'), off:ids('off').map(Number)}, plan:all('plan').sort((a, b) => at(a) - at(b)), log:all('log'), body:all('body'), active:one('active:now') || null, events, goals:all('goal'), sessions:all('sess'), days:all('day'),
+  return clean({units:one('set:units'), goal:one('set:goal'), rest:one('set:rest'), study:{...one('set:study'), off:ids('off').map(Number)}, plan:all('plan').sort((a, b) => at(a) - at(b)), log:all('log'), body:all('body'), active:one('active:now') || null, focus:one('fc:now') || null, events, goals:all('goal'), sessions:all('sess'), days:all('day'),
     pilot:{first:one('set:first'), subj, miles:ids('mile'), flights:all('fly'), ex:ids('ex'), lessons:all('les'), icao:ids('wx')[0]}, google:{...(one('set:google') || {}), at:S.google.at, gone:ids('gone')}, school:one('set:school'), home:one('hm:layout'), chair:ids('cf'), drills:all('dr'), nav:one('nv:prep'), fset:one('fs:set'), prep:ids('np'), flown:all('fl'), treats:Object.fromEntries(ids('tr').map(k => [k, one('tr:' + k)])), backupAt:S.backupAt});
 }
 const enc = k => k.replace(/[%.#$\/\[\]]/g, c => '%' + c.charCodeAt(0).toString(16).padStart(2, '0')), dec = k => { try { return decodeURIComponent(k); } catch (e) { return ''; } };
 // Hold incoming changes while you are in the middle of typing.
-const midTyping = () => { const f = document.activeElement; return syncing || $('#dlg').open || (ui.tab === 'calendar' && ui.ev) || (f && f.tagName === 'INPUT' && Date.now() - lastKey < 15000) || [...document.querySelectorAll('form input')].some(i => i.value !== i.defaultValue); };
+const midTyping = () => { const f = document.activeElement; return syncing || $('#dlg').open || (ui.tab === 'calendar' && ui.ev) || (f && /INPUT|TEXTAREA/.test(f.tagName) && Date.now() - lastKey < 15000) || rec || [...document.querySelectorAll('form input')].some(i => i.value !== i.defaultValue); };
 function reconcile() {
   if (!R || !C.uid) return;
   clearTimeout(recT); if (midTyping()) { recT = setTimeout(reconcile, 1000); return; }
@@ -986,8 +995,10 @@ function reconcile() {
     C.base[k] = v; if (mine[k] !== v[0]) { next[k] = v[0]; touched = true; }
   }
   if (touched) {
-    const was = S.active && S.active.id; Object.assign(S, join(next)); // same object, so nothing else loses track of it
+    const was = S.active && S.active.id, timer = JSON.stringify(S.focus); Object.assign(S, join(next)); // same object, so nothing else loses track of it
     if (was && !S.active) { restEnd = 0; tickRest(); }
+    if (S.focus && S.sessions.some(x => x.id === S.focus.id)) S.focus = null; // already saved on another device
+    if (JSON.stringify(S.focus) !== timer) { const open = ui.focus && F; readFocus(); if (open && !F) toast('Timer closed on your other device.'); }
     const y = scrollY; render(); scrollTo(0, y);
     if (waiting() && S.google.id && token()) changed();
   }
@@ -1120,10 +1131,25 @@ function subject(k) {
 }
 
 /* ---------- Study: daily check-in, focus timer and study log ---------- */
-// The running timer stays on this device. Only finished sessions are synced.
-const FK = KEY + '-focus', BREAK = 5;
-let F = null; try { F = JSON.parse(localStorage.getItem(FK)); } catch (e) {}
-function keepFocus() { try { F ? localStorage.setItem(FK, JSON.stringify(F)) : localStorage.removeItem(FK); } catch (e) {} }
+// S.focus is the timer as you last left it, and it syncs. F is the same timer moved on to now.
+// Each device works out the moving on for itself and never saves it, so a device waking up cannot undo a pause made on another.
+const BREAK = 5;
+let F = null;
+function keepFocus() { S.focus = cleanFocus(F); save(); }
+function readFocus() { F = S.focus ? JSON.parse(JSON.stringify(S.focus)) : null; roll(); }
+// Move to the block the clock is in now. Catches up if the phone was asleep.
+function roll() {
+  let msg = ''; if (!F || F.left != null) return msg;
+  while (!F.over && Date.now() >= F.end) {
+    if (F.rest) { F.rest = false; F.i++; F.end += F.blocks[F.i] * 60000; msg = 'Break is over. Lock in.'; }
+    else if (F.i < F.blocks.length - 1) { F.rest = true; F.end += BREAK * 60000; msg = 'Take a ' + BREAK + ' minute break.'; }
+    else { F.over = true; F.at = F.end; F.mins = F.blocks.reduce((a, b) => a + b, 0); msg = 'Session done. Well played.'; }
+  }
+  return msg;
+}
+// Before version 40 the timer was kept apart, on one device. Bring a running one across once.
+try { const k = KEY + '-focus', old = JSON.parse(localStorage.getItem(k)); if (old) { if (!S.focus) { S.focus = cleanFocus(old); save(); } localStorage.removeItem(k); } } catch (e) {}
+readFocus();
 const weekday = k => (noon(k).getDay() + 6) % 7;
 const dayOff = k => (S.study.off || []).includes(weekday(k));
 const booked = k => S.school.list.some(b => onDay(b, k)) || S.events.some(e => e.kind === 'fly' && onDay(e, k));
@@ -1263,7 +1289,7 @@ function todayPlan() {
   else if (gym && planFor(y) && !trained(y)) notes.push('No gym yesterday. Today is a good day to go.');
   return {blocks:short ? [25] : [25, 35], notes};
 }
-const worked = () => F.blocks.slice(0, F.i).reduce((a, b) => a + b, 0) + (F.rest || F.over ? 0 : (F.blocks[F.i] * 60000 - left()) / 60000);
+const worked = () => F.blocks.slice(0, F.i + (F.rest ? 1 : 0)).reduce((a, b) => a + b, 0) + (F.rest || F.over ? 0 : (F.blocks[F.i] * 60000 - left()) / 60000);
 const left = () => Math.max(0, F.left ?? F.end - Date.now());
 const count = ms => { const n = Math.ceil(ms / 1000); return Math.floor(n / 60) + ':' + String(n % 60).padStart(2, '0'); };
 function alertMe(msg) {
@@ -1271,16 +1297,10 @@ function alertMe(msg) {
   try { const o = audio.createOscillator(), g = audio.createGain(); g.gain.value = .2; o.frequency.value = 740; o.connect(g).connect(audio.destination); o.start(); o.stop(audio.currentTime + .5); } catch (e) {}
   try { if (document.hidden && Notification.permission === 'granted') navigator.serviceWorker.ready.then(r => r.showNotification('Tracker', {body:msg, icon:'icon-v2-180.png'})); } catch (e) {}
 }
-// Move to the next block when time is up. Catches up if the phone was asleep.
 function tickFocus() {
   if (!F || F.over || F.left != null) return;
-  let msg = '';
-  while (!F.over && Date.now() >= F.end) {
-    if (F.rest) { F.rest = false; F.i++; F.end += F.blocks[F.i] * 60000; msg = 'Break is over. Lock in.'; }
-    else if (F.i < F.blocks.length - 1) { F.rest = true; F.end += BREAK * 60000; msg = 'Take a ' + BREAK + ' minute break.'; }
-    else { F.over = true; F.at = F.end; F.mins = F.blocks.reduce((a, b) => a + b, 0); msg = 'Session done. Well played.'; }
-  }
-  if (msg) { keepFocus(); alertMe(msg); if (ui.focus) render(); }
+  const msg = roll();
+  if (msg) { alertMe(msg); if (ui.focus || (ui.tab === 'today' && !typing())) render(); }
   const el = $('#focus-t'); if (el && !F.over) { el.textContent = count(left()); const at = stepNow(); $('#steps')?.querySelectorAll('li').forEach((x, i) => i === at ? x.setAttribute('aria-current', 'step') : x.removeAttribute('aria-current')); }
 }
 setInterval(tickFocus, 500);
@@ -1393,7 +1413,7 @@ function studyPick() {
   return {list, subj};
 }
 function studyCard() {
-  if (F) return '<section class="card"><h3>Study timer is on</h3><button class="main-btn" data-a="focus">Back to timer</button></section>';
+  if (F) return `<section class="card"><div class="row between nowrap"><div><h3>${F.over ? 'Session done' : F.left != null ? 'Timer paused' : F.rest ? 'Study break' : 'Study timer is on'}</h3><p class="muted small">${SUBJ[F.subj][0]}</p></div>${F.over ? '' : `<b class="timer in-card" id="focus-t" role="timer">${count(left())}</b>`}</div><button class="main-btn" data-a="focus">${F.over ? 'Save session' : 'Open timer'}</button></section>`;
   const {list, subj} = studyPick();
   const exam = S.pilot.subj[subj].exam;
   return `<section class="ex routine study"><p class="muted small meta">${ic('clock', 16)}${suggestion()}</p>
@@ -2048,7 +2068,7 @@ async function backup() {
 }
 async function restore(file) {
   let d; try { d = clean(JSON.parse(await file.text())); } catch (e) { return toast('That file is not a backup from this app.'); }
-  if (await ask(`Replace what is ${C.uid ? 'on all your devices' : 'on this device'} with this backup? It has ${d.log.length} workouts, ${d.events.length} events and ${d.pilot.flights.length} flight entries.`, 'Restore backup')) { S = d; restEnd = 0; save(); render(true); toast('Backup restored.'); }
+  if (await ask(`Replace what is ${C.uid ? 'on all your devices' : 'on this device'} with this backup? It has ${d.log.length} workouts, ${d.events.length} events and ${d.pilot.flights.length} flight entries.`, 'Restore backup')) { d.focus = S.focus; S = d; restEnd = 0; save(); render(true); toast('Backup restored.'); }
 }
 
 async function loadCards(file) {
@@ -2138,16 +2158,17 @@ const ACT = {
   'not-flown'(d) { const e = S.school.list.find(x => x.id === d.id); if (e) answered(e, false); save(); render(); toast('Okay. Nothing logged.'); },
   answer(d) { localStorage.setItem(KEY + '-quiz', JSON.stringify({d:dayKey(), i:+d.id})); render(); },
   method(d) { ui.method = SUBJ[d.id] ? d.id : null; render(true); },
-  'focus-start'() { const subj = ui.method || studyPick().subj, blocks = LENGTHS[length()][1].slice(); ui.method = null; F = {subj, blocks, i:0, rest:false, end:Date.now() + blocks[0] * 60000}; keepFocus();
+  'focus-start'() { if (F) { ui.method = null; ui.focus = true; render(true); return toast('A timer is already on.'); }
+    const subj = ui.method || studyPick().subj, blocks = LENGTHS[length()][1].slice(); ui.method = null; F = {id:uid(), subj, blocks, i:0, rest:false, end:Date.now() + blocks[0] * 60000}; keepFocus();
     try { audio = audio || new (window.AudioContext || webkitAudioContext)(); audio.resume(); } catch (e) {}
     try { if (Notification.permission === 'default') Notification.requestPermission(); } catch (e) {}
     ui.focus = true; awake(); render(true); },
-  focus() { ui.focus = true; render(true); },
+  focus() { ui.focus = true; awake(); render(true); },
   'focus-back'() { rec?.abort(); ui.focus = false; render(true); },
   'focus-pause'() { if (F.left != null) { F.end = Date.now() + F.left; delete F.left; } else F.left = left(); keepFocus(); render(); },
   'focus-skip'() {
     if (!F.rest) F.blocks[F.i] = Math.round(worked() - F.blocks.slice(0, F.i).reduce((a, b) => a + b, 0)); // only the time you studied, worked out before the clock is moved
-    delete F.left; F.end = Date.now(); tickFocus();
+    delete F.left; F.end = Date.now(); tickFocus(); keepFocus();
     if (F.over && F.mins < 1) { F = null; keepFocus(); ui.focus = false; render(true); toast('Less than a minute, so nothing is saved.'); }
   },
   async 'focus-end'() { const m = worked(); if (m < 1) { if (await ask('Stop the timer? Less than a minute, so nothing is saved.', 'Stop')) { F = null; keepFocus(); render(true); } return; } if (await ask('End this session now?', 'End session')) { F.over = true; F.at = Date.now(); F.mins = m; keepFocus(); render(true); } },
@@ -2262,8 +2283,10 @@ document.addEventListener('submit', e => { e.preventDefault(); const f = e.targe
     return toast(clash ? 'Saved. It clashes with study, so tap Plan again.' : 'Event saved.');
   }
   if (f.id === 'focus-form') {
+    if (!F) return render(true);
     const q = int(f.elements.q.value, 0, 999, 0), k = F.subj, at = F.at || Date.now(); // the day it finished, even if saved the next day
-    S.sessions.push({id:uid(), date:at, subj:k, mins:int(F.mins, 1, 600, 1), q, wrong:int(f.elements.wrong.value, 0, q, 0), note:tidy(f.elements.note.value)});
+    S.sessions = S.sessions.filter(x => x.id !== F.id); // the timer's own id, so saving on two devices logs it once
+    S.sessions.push({id:F.id, date:at, subj:k, mins:int(F.mins, 1, 600, 1), q, wrong:int(f.elements.wrong.value, 0, q, 0), note:tidy(f.elements.note.value)});
     rec?.abort();
     const e = S.events.find(e => e.kind === 'study' && !e.done && e.subj === k && onDay(e, dayKey(new Date(at))));
     if (e) { e.done = true; e.dirty = stamp(); }
@@ -2286,7 +2309,7 @@ document.addEventListener('submit', e => { e.preventDefault(); const f = e.targe
   const v = toKg($('#bw').value); if (!v) return toast('Type your weight as a number.');
   const k = dayKey(); S.body = S.body.filter(b => b.d !== k).concat({d:k, v}); save(); render(); toast('Weight saved.'); });
 
-if (S.active) awake();
+if (S.active || F) awake();
 render();
 backFromGoogle().then(() => { if (!syncing) sync(true); });
 cloudOpen();
